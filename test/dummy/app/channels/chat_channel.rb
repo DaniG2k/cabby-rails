@@ -55,6 +55,13 @@ class ChatChannel < ApplicationCable::Channel
     connection.close(reason: "kicked", reconnect: false)
   end
 
+  def handled_boom
+    stream_from "chat_handled"
+    self.room = "handled"
+    transmit({ before: true })
+    raise HandledError, "handled in an action"
+  end
+
   def boom
     raise ArgumentError, "boom in an action"
   end

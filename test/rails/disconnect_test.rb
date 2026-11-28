@@ -14,6 +14,17 @@ class DisconnectTest < ActionDispatch::IntegrationTest
                  Events.wait_for(:unsubscribed).except(:event).stringify_keys)
   end
 
+  test "an exception the connection's rescue_from handles in unsubscribed completes the unsubscribe" do
+    answer = nil
+    assert_no_error_reported do
+      answer = command("unsubscribe", identifier("HandledUnsubscribeChannel"), identifiers: ALICE)
+    end
+
+    assert_equal RpcHelpers::STATUS[:success], answer["status"]
+    assert_equal true, answer["stop_streams"]
+    assert_equal [{ "type" => "handled", "message" => "handled in unsubscribed" }], transmissions(answer)
+  end
+
   test "disconnect runs each subscription's unsubscribed, then the connection's disconnect" do
     chat = identifier("ChatChannel", room: "lobby")
     user = identifier("UserChannel")

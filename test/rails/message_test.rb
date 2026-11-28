@@ -72,6 +72,17 @@ class MessageTest < ActionDispatch::IntegrationTest
     assert_match(/missing/, transmissions(answer).first["message"]["rescued"])
   end
 
+  test "an exception the connection's rescue_from handles completes the action" do
+    answer = nil
+    assert_no_error_reported { answer = perform("handled_boom") }
+
+    assert_equal RpcHelpers::STATUS[:success], answer["status"]
+    assert_equal ["chat_handled"], answer["streams"]
+    assert_equal [{ "identifier" => @id, "message" => { "before" => true } },
+                  { "type" => "handled", "message" => "handled in an action" }], transmissions(answer)
+    assert_equal({ "room" => '"handled"' }, answer["env"]["istate"])
+  end
+
   test "connection.close from a channel answers disconnect" do
     answer = perform("kick")
 

@@ -102,6 +102,19 @@ class SubscribeTest < ActionDispatch::IntegrationTest
     assert_empty answer["transmissions"]
   end
 
+  test "an exception the connection's rescue_from handles in subscribed answers failure" do
+    id = identifier("HandledSubscribeChannel")
+    answer = nil
+    assert_no_error_reported { answer = command("subscribe", id, identifiers: ALICE) }
+
+    assert_equal RpcHelpers::STATUS[:failure], answer["status"]
+    assert_equal [], answer["streams"]
+    assert_equal true, answer["stop_streams"]
+    assert_equal({}, answer["env"]["istate"])
+    assert_equal [{ "identifier" => id, "message" => { "before" => true } },
+                  { "type" => "handled", "message" => "handled in subscribed" }], transmissions(answer)
+  end
+
   test "the connection's command callbacks run with its identifiers restored" do
     command("subscribe", identifier("ChatChannel", room: "lobby"), identifiers: ALICE)
 

@@ -5,6 +5,10 @@ module ApplicationCable
 
     before_command { Events.record(:before_command, user: current_user&.id) }
 
+    rescue_from HandledError do |error|
+      transmit({ type: "handled", message: error.message })
+    end
+
     def connect
       Events.record(:connect, executor: Rails.application.executor.active?,
                               url: request.url, ip: request.remote_ip)
