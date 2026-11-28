@@ -1,8 +1,8 @@
 development:
-  adapter: async
+  adapter: cabby
 
 test:
-  adapter: async
+  adapter: cabby
 
 production:
-  adapter: async
+  adapter: cabby
