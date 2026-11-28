@@ -3,10 +3,11 @@ require "securerandom"
 require "support/app_server"
 require "support/cabby_server"
 require "support/ws_client"
+require "support/end_to_end"
 
 # The dummy app behind a real cabby binary, driven by real WebSocket clients.
 class EndToEndTest < ActiveSupport::TestCase
-  CHAT = { channel: "ChatChannel", room: "lobby" }.to_json.freeze
+  include EndToEnd
 
   setup do
     skip CabbyServer.skip_message unless CabbyServer.bin
@@ -133,32 +134,6 @@ class EndToEndTest < ActiveSupport::TestCase
                              *flags).start
   end
 
-  def open_client(cookie: nil)
-    headers = cookie ? { "Cookie" => cookie } : {}
-    WsClient.new(@cabby.ws_url, headers: headers).tap { |client| @clients << client }
-  end
-
-  def connect(**login)
-    client = open_client(cookie: login_cookie(**login))
-    welcome = client.receive
-
-    assert_equal "welcome", welcome&.fetch("type"), "no welcome:\n#{@cabby.log_text}"
-    client
-  end
-
-  def subscribed_client(**login)
-    client = connect(**login)
-    client.subscribe(CHAT)
-
-    assert_equal "confirm_subscription", client.receive&.fetch("type")
-    client
-  end
-
-  def login_cookie(**params)
-    response = Net::HTTP.get_response(URI(@app.url("/login?#{params.to_query}")))
-    Array(response.get_fields("set-cookie")).map { |c| c.split(";").first }.join("; ")
-  end
-
   def broadcast(stream, message)
     uri = URI(@cabby.http_url("/_broadcast"))
     request = Net::HTTP::Post.new(uri, "Content-Type" => "application/json",
@@ -167,13 +142,5 @@ class EndToEndTest < ActiveSupport::TestCase
     response = Net::HTTP.start(uri.host, uri.port) { |http| http.request(request) }
 
     assert_includes %w[200 201], response.code, response.body
-  end
-
-  # The server handles a client's commands in order: once the answer to a later command
-  # arrives, the streams of the earlier one are active.
-  def sync(client)
-    client.perform(CHAT, "speak", text: "sync")
-
-    assert_equal "sync", client.receive.dig("message", "text")
   end
 end

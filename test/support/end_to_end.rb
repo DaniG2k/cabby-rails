@@ -1,0 +1,44 @@
+require "support/app_server"
+require "support/cabby_server"
+require "support/ws_client"
+
+# Clients of a real cabby in front of the dummy app (@cabby and @app), for end-to-end tests.
+module EndToEnd
+  CHAT = { channel: "ChatChannel", room: "lobby" }.to_json.freeze
+
+  private
+
+  def open_client(cookie: nil)
+    headers = cookie ? { "Cookie" => cookie } : {}
+    WsClient.new(@cabby.ws_url, headers: headers).tap { |client| @clients << client }
+  end
+
+  def connect(**login)
+    client = open_client(cookie: login_cookie(**login))
+    welcome = client.receive
+
+    assert_equal "welcome", welcome&.fetch("type"), "no welcome:\n#{@cabby.log_text}"
+    client
+  end
+
+  def subscribed_client(identifier = CHAT, **login)
+    client = connect(**login)
+    client.subscribe(identifier)
+
+    assert_equal "confirm_subscription", client.receive&.fetch("type")
+    client
+  end
+
+  def login_cookie(**params)
+    response = Net::HTTP.get_response(URI(@app.url("/login?#{params.to_query}")))
+    Array(response.get_fields("set-cookie")).map { |c| c.split(";").first }.join("; ")
+  end
+
+  # The server handles a client's commands in order: once the answer to a later command
+  # arrives, the streams of the earlier one are active.
+  def sync(client)
+    client.perform(CHAT, "speak", text: "sync")
+
+    assert_equal "sync", client.receive.dig("message", "text")
+  end
+end
