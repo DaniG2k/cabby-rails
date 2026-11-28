@@ -56,6 +56,7 @@ class SetupGeneratorTest < Rails::Generators::TestCase
       assert_includes cable, "# Async adapter only works within the same process"
       assert_includes cable, "polling_interval: 0.1.seconds"
     end
+    assert_match(/update\s+config\/cable.yml/, output)
     assert_includes output, "cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET"
     assert_includes output, "CABBY_SECRET"
   end

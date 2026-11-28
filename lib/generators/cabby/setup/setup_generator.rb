@@ -26,7 +26,8 @@ module Cabby
         elsif edited == original
           say_status :identical, "config/cable.yml"
         else
-          create_file "config/cable.yml", edited, force: true
+          File.write(path, edited) unless options[:pretend]
+          say_status :update, "config/cable.yml"
         end
       end
 
