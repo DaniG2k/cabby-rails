@@ -1,7 +1,7 @@
 module Cabby
   module Rails
     class RPC
-      # Every Action Cable internal the bridge relies on, in one place. Rails 7.2, 8.0 and 8.1
+      # Every Action Cable internal the bridge relies on, in one place. Rails 8.0 and 8.1
       # agree on all of them.
       module Compat
         WELCOME = ::ActionCable::INTERNAL[:message_types][:welcome]

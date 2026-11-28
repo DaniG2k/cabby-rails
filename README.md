@@ -4,7 +4,7 @@ The Rails integration for [Cabby](https://cabbyhq.com), the real-time server. Ca
 WebSocket connections; your app keeps its own `ApplicationCable::Connection` and channels, and
 Cabby calls it over HTTP to run them. Pure Ruby, no native extensions.
 
-Requirements: Ruby 3.2+, Rails 7.2 or 8.x, a `cabby` server.
+Requirements: Ruby 3.2+, Rails 8.0 or 8.1, a `cabby` server.
 
 ## Install
 
@@ -176,7 +176,7 @@ Run two processes: the app, and `cabby` next to it.
 
 ```sh
 bundle exec rake                                              # tests, then RuboCop
-BUNDLE_GEMFILE=gemfiles/rails_7_2.gemfile bundle exec rake    # also rails_8_0
+BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle exec rake    # Rails 8.0
 ```
 
 The end-to-end tests run a real `cabby` binary: the one on your `PATH`, or the one `CABBY_BIN`

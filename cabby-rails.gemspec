@@ -19,8 +19,8 @@ Gem::Specification.new do |spec|
   spec.files = Dir["lib/**/*"].select { |f| File.file?(f) } + %w[LICENSE README.md CHANGELOG.md]
   spec.require_paths = ["lib"]
 
-  spec.add_dependency "actioncable", ">= 7.2", "< 9"
-  spec.add_dependency "activesupport", ">= 7.2", "< 9"
+  spec.add_dependency "actioncable", ">= 8.0", "< 9"
+  spec.add_dependency "activesupport", ">= 8.0", "< 9"
   spec.add_dependency "globalid", ">= 1.1", "< 2"
-  spec.add_dependency "railties", ">= 7.2", "< 9"
+  spec.add_dependency "railties", ">= 8.0", "< 9"
 end

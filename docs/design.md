@@ -199,11 +199,11 @@ server is given a `remote_connections` of the gem's (an extension of that one se
 `where(...).disconnect(reconnect:)` sends the disconnect command with `Identifiers.encode` of
 the given identifiers, the string `/connect` answered. As in Action Cable, `where` needs every
 identifier the connection declares, `nil` given explicitly (`where(current_user: user, tenant:
-nil)`), and raises Action Cable's `InvalidIdentifiersError` otherwise (in Rails 7.2 to 8.1 it
+nil)`), and raises Action Cable's `InvalidIdentifiersError` otherwise (in Rails 8.0 and 8.1 it
 carries no message): a partial set would encode a string the server has no session for, and
 the disconnect would silently do nothing. This subclasses Action Cable's `RemoteConnections`
 and `RemoteConnection`, overriding only `disconnect`, and reads the identifiers from the
-instance variables Action Cable sets; all of it is the same in Rails 7.2, 8.0 and 8.1.
+instance variables Action Cable sets; all of it is the same in Rails 8.0 and 8.1.
 
 **Broadcasters** (`broadcast_adapter`, named as the server's `--broadcast_adapter` values, so a
 shared `CABBY_BROADCAST_ADAPTER` list means the same on both sides; the gem uses the first
@@ -296,7 +296,7 @@ is loaded.
 
 ## 6. Tests
 
-Minitest, `bundle exec rake` (tests, then RuboCop), on Rails 7.2, 8.0 and 8.1 (`gemfiles/`).
+Minitest, `bundle exec rake` (tests, then RuboCop), on Rails 8.0 and 8.1 (`gemfiles/`).
 Unit tests for the config, secrets, the serializer, identifiers and state, signed streams, the
 wiring and each broadcaster (HTTP against a stub server; PostgreSQL, Redis and NATS against
 throwaway servers); the bridge through a dummy Rails app's routes; the generator against
