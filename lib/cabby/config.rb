@@ -1,17 +1,26 @@
+require "active_support/configuration_file"
+
 module Cabby
-  # Settings come from CABBY_* variables, then from assignments in code (Cabby.configure).
-  # Each source is a lookup by setting name, so a configuration file can join as one more source.
-  # Where the server reads the same variable, the gem reads it too and defaults to the
-  # server's own default, so one environment configures both sides.
+  # Settings come from config/cabby.yml, then CABBY_* variables, then assignments in code
+  # (Cabby.configure), each layer over the one before. Where the server reads the same variable,
+  # the gem reads it too and defaults to the server's own default, so one environment
+  # configures both sides.
   class Config
     # The server's default stream, channel and subject name for broadcasts.
     SERVER_BROADCAST_NAME = "__anycable__".freeze
+
+    # The server caps an RPC answer at 16 MiB by default; requests get the same bound.
+    DEFAULT_RPC_MAX_BODY_SIZE = 16 * 1024 * 1024
 
     # name => [environment variables in order, default, kind]
     SETTINGS = {
       secret: [%w[CABBY_SECRET], nil, :secret],
       http_rpc_secret: [%w[CABBY_HTTP_RPC_SECRET], nil, :secret],
       broadcast_key: [%w[CABBY_BROADCAST_KEY], nil, :secret],
+      streams_secret: [%w[CABBY_STREAMS_SECRET], nil, :secret],
+      turbo_streams_secret: [%w[CABBY_TURBO_STREAMS_SECRET], nil, :secret],
+      turbo_streams: [%w[CABBY_TURBO_STREAMS], true, :boolean],
+      url: [%w[CABBY_URL], nil, :string],
       broadcast_adapter: [%w[CABBY_BROADCAST_ADAPTER], "http", :adapter],
       broadcast_url: [%w[CABBY_BROADCAST_URL], nil, :string],
       broadcast_open_timeout: [%w[CABBY_BROADCAST_OPEN_TIMEOUT], 2.0, :float],
@@ -22,26 +31,44 @@ module Cabby
       redisx_stream: [%w[CABBY_REDISX_STREAM], SERVER_BROADCAST_NAME, :string],
       redis_channel: [%w[CABBY_REDIS_CHANNEL], SERVER_BROADCAST_NAME, :string],
       nats_servers: [%w[CABBY_NATS_SERVERS], "nats://127.0.0.1:4222", :string],
-      nats_channel: [%w[CABBY_NATS_CHANNEL], SERVER_BROADCAST_NAME, :string]
+      nats_channel: [%w[CABBY_NATS_CHANNEL], SERVER_BROADCAST_NAME, :string],
+      rpc_max_body_size: [%w[CABBY_RPC_MAX_BODY_SIZE], DEFAULT_RPC_MAX_BODY_SIZE, :integer]
     }.freeze
-
-    # The server caps an RPC answer at 16 MiB by default; requests get the same bound.
-    DEFAULT_RPC_MAX_BODY_SIZE = 16 * 1024 * 1024
 
     # The value the server reads as "turned off".
     NONE = "none".freeze
-
-    attr_accessor :rpc_max_body_size
+    TRUE_WORDS = %w[1 true yes on].freeze
+    FALSE_WORDS = %w[0 false no off].freeze
 
     def initialize(env = ENV)
       @env = env
       @assigned = {}
-      @rpc_max_body_size = DEFAULT_RPC_MAX_BODY_SIZE
+      @file = {}
     end
 
     SETTINGS.each_key do |name|
       define_method(name) { setting(name) }
       define_method(:"#{name}=") { |value| @assigned[name] = value }
+    end
+
+    # Reads the section of `environment` from a YAML file (ERB evaluated, aliases allowed, a
+    # `shared` section merged in, as Rails' config_for does). A missing file is fine; an unknown
+    # key is an error, so a mistyped secret name does not pass silently.
+    def load_file(path, environment)
+      return self unless File.exist?(path)
+
+      sections = ActiveSupport::ConfigurationFile.parse(path)
+      raise ConfigurationError, "#{path}: expected a mapping of environments" unless sections.is_a?(Hash)
+
+      section = merged_section(path, sections, environment.to_s)
+      unknown = section.keys.map(&:to_s) - SETTINGS.keys.map(&:to_s)
+      unless unknown.empty?
+        raise ConfigurationError, "#{path}: unknown setting #{unknown.join(", ")} " \
+                                  "(known settings: #{SETTINGS.keys.join(", ")})"
+      end
+
+      @file = section.to_h { |key, value| [key.to_sym, value] }
+      self
     end
 
     # The bearer Cabby sends on RPC calls: the explicit RPC secret, or the one derived from the
@@ -58,7 +85,21 @@ module Cabby
         (broadcast_bearer ? "http://localhost:8080/_broadcast" : "http://localhost:8090/_broadcast")
     end
 
+    # The keys the server verifies signed stream names with: --streams_secret, else the
+    # application secret; Turbo's: --turbo_streams_secret, else that same key.
+    def streams_key = streams_secret || secret
+
+    def turbo_streams_key = turbo_streams_secret || streams_key
+
     private
+
+    def merged_section(path, sections, environment)
+      [sections["shared"], sections[environment]].compact.each_with_object({}) do |part, merged|
+        raise ConfigurationError, "#{path}: the #{environment} section must be a mapping" unless part.is_a?(Hash)
+
+        merged.merge!(part)
+      end
+    end
 
     def bearer(explicit)
       return setting(explicit) if setting(explicit)
@@ -72,25 +113,47 @@ module Cabby
       value = raw(name)
       return default if value.nil?
 
-      normalized = normalize(value, kind)
+      normalized = normalize(name, value, kind)
       normalized.nil? ? default : normalized
     end
 
+    # A blank variable counts as unset (except where an empty value means something), so the
+    # file below it still applies.
     def raw(name)
       @assigned.fetch(name) do
-        SETTINGS.fetch(name).first.lazy.map { |variable| @env[variable] }.find { |value| !value.nil? }
+        variables, _, kind = SETTINGS.fetch(name)
+        from_env = variables.lazy.map { |variable| @env[variable] }.find do |value|
+          !value.nil? && (kind == :may_be_empty || !value.strip.empty?)
+        end
+        from_env.nil? ? @file[name] : from_env
       end
     end
 
-    def normalize(value, kind)
+    def normalize(name, value, kind)
       case kind
       when :float then Float(value)
+      when :integer then Integer(value)
+      when :boolean then boolean(name, value)
       when :may_be_empty then value.to_s.strip
       when :adapter then value.to_s.split(",").map { |a| a.strip.downcase }.reject(&:empty?).first
-      else
-        text = value.to_s.strip
-        text unless text.empty? || (kind == :secret && text == NONE)
+      else text(value, kind)
       end
+    end
+
+    def text(value, kind)
+      text = value.to_s.strip
+      text unless text.empty? || (kind == :secret && text == NONE)
+    end
+
+    def boolean(name, value)
+      return value if [true, false].include?(value)
+
+      word = value.to_s.strip.downcase
+      return true if TRUE_WORDS.include?(word)
+      return false if FALSE_WORDS.include?(word)
+      return if word.empty?
+
+      raise ConfigurationError, "#{name} must be true or false, not #{value.inspect}"
     end
   end
 end
