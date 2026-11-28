@@ -2,16 +2,9 @@ require "support/child_process"
 
 # A throwaway redis-server: no persistence, nothing written outside a temporary directory.
 class RedisServer < ChildProcess
-  DEFAULT_BIN = "/opt/homebrew/bin/redis-server".freeze
+  def self.bin = executable("REDIS_SERVER_BIN", "redis-server")
 
-  def self.bin
-    path = ENV.fetch("REDIS_SERVER_BIN", DEFAULT_BIN)
-    path if File.executable?(path)
-  end
-
-  def self.skip_message
-    "no redis-server: set REDIS_SERVER_BIN (looked at #{ENV.fetch("REDIS_SERVER_BIN", DEFAULT_BIN)})"
-  end
+  def self.skip_message = missing("REDIS_SERVER_BIN", "redis-server")
 
   def url = "redis://127.0.0.1:#{port}"
 

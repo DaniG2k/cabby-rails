@@ -7,6 +7,18 @@ class ChildProcess
   BOOT_TIMEOUT = 15
 
   class << self
+    # The program a test starts: the path in the variable `env`, or `command` on the PATH.
+    def executable(env, command)
+      path = ENV[env].to_s
+      return (path if File.executable?(path)) unless path.empty?
+
+      ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).map { |dir| File.join(dir, command) }.find { |file| File.executable?(file) }
+    end
+
+    def missing(env, command)
+      "no #{command}: put it on the PATH or set #{env}#{" (#{ENV[env]} is not executable)" if ENV[env]}"
+    end
+
     def free_port
       server = TCPServer.new("127.0.0.1", 0)
       server.addr[1]

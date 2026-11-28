@@ -11,6 +11,10 @@ Gem::Specification.new do |spec|
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.2"
   spec.metadata["rubygems_mfa_required"] = "true"
+  spec.metadata["source_code_uri"] = "https://github.com/DaniG2k/cabby-rails"
+  spec.metadata["changelog_uri"] = "https://github.com/DaniG2k/cabby-rails/blob/main/CHANGELOG.md"
+  spec.metadata["bug_tracker_uri"] = "https://github.com/DaniG2k/cabby-rails/issues"
+  spec.metadata["documentation_uri"] = "https://docs.cabbyhq.com/rails"
 
   spec.files = Dir["lib/**/*"].select { |f| File.file?(f) } + %w[LICENSE README.md CHANGELOG.md]
   spec.require_paths = ["lib"]

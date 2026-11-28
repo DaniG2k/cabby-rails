@@ -179,10 +179,11 @@ bundle exec rake                                              # tests, then Rubo
 BUNDLE_GEMFILE=gemfiles/rails_7_2.gemfile bundle exec rake    # also rails_8_0
 ```
 
-The end-to-end tests run a real `cabby` binary: set `CABBY_BIN` (they are skipped without one).
-The broadcaster tests start their own `redis-server` (`REDIS_SERVER_BIN`) and `nats-server`
-(`NATS_SERVER_BIN`) on free ports, and use a `cabby_rails_test` database on the local
-PostgreSQL (`CABBY_TEST_PGHOST`, `CABBY_TEST_PGPORT`); each is skipped when missing.
+The end-to-end tests run a real `cabby` binary: the one on your `PATH`, or the one `CABBY_BIN`
+names (they are skipped without one). The broadcaster tests start their own `redis-server` and
+`nats-server` on free ports (from the `PATH`, or `REDIS_SERVER_BIN` and `NATS_SERVER_BIN`), and
+use a `cabby_rails_test` database on the local PostgreSQL (`CABBY_TEST_PGHOST`,
+`CABBY_TEST_PGPORT`); each is skipped when missing.
 
 ## License
 

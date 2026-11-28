@@ -3,17 +3,10 @@ require "support/child_process"
 
 # A real cabby binary on free ports.
 class CabbyServer < ChildProcess
-  DEFAULT_BIN = File.expand_path("../../../cabby-bin/cabby-0.5.3", __dir__)
-
   class << self
-    def bin
-      path = ENV.fetch("CABBY_BIN", DEFAULT_BIN)
-      path if File.executable?(path)
-    end
+    def bin = executable("CABBY_BIN", "cabby")
 
-    def skip_message
-      "no cabby binary: set CABBY_BIN to a compiled cabby (looked at #{ENV.fetch("CABBY_BIN", DEFAULT_BIN)})"
-    end
+    def skip_message = missing("CABBY_BIN", "cabby")
   end
 
   attr_reader :broadcast_port
