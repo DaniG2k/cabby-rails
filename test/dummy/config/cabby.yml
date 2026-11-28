@@ -1,0 +1,8 @@
+default: &default
+  turbo_streams_secret: <%= ["dummy", "turbo", "key"].join("-") %>
+
+development:
+  <<: *default
+
+test:
+  <<: *default

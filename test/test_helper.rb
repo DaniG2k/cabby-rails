@@ -5,7 +5,9 @@ require_relative "dummy/config/environment"
 require "rails/test_help"
 require "rack/mock"
 
-# Tests set what they need; nothing comes from the developer's shell.
+# What the dummy app booted with (its config/cabby.yml); tests then set what they need, and
+# nothing comes from the developer's shell.
+BOOT_CABBY_CONFIG = Cabby.config
 Cabby.config = Cabby::Config.new({})
 
 module CabbyTestHelpers
