@@ -67,6 +67,18 @@ class SubscribeTest < ActionDispatch::IntegrationTest
     assert Events.wait_for(:unsubscribed), "Action Cable runs unsubscribed for a rejected subscription"
   end
 
+  test "a rejected subscription starts no streams, even when the channel keeps its streams on unsubscribe" do
+    id = identifier("StickyRejectChannel")
+    answer = command("subscribe", id, identifiers: ALICE)
+
+    assert_equal RpcHelpers::STATUS[:failure], answer["status"]
+    assert_equal [], answer["streams"]
+    assert_equal [], answer["stopped_streams"]
+    assert_equal true, answer["stop_streams"]
+    assert_equal({}, answer["env"]["istate"])
+    assert_equal [{ "identifier" => id, "type" => "reject_subscription" }], transmissions(answer)
+  end
+
   test "an unknown channel class answers failure with the rejection" do
     [identifier("MissingChannel"), identifier("User"), identifier("Kernel"), "not json", ""].each do |id|
       answer = command("subscribe", id, identifiers: ALICE)
