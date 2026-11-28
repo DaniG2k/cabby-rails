@@ -47,6 +47,15 @@ class ChatChannel < ApplicationCable::Channel
     transmit({ tenant: connection.tenant, tenant_class: connection.tenant.class.name })
   end
 
+  def whoami
+    transmit({ sid: Cabby::Rails.current_sid })
+  end
+
+  # Everyone in the room but the sender.
+  def shout(data)
+    Cabby.broadcast("chat_#{room}", { text: data["text"] }, exclude_socket: Cabby::Rails.current_sid)
+  end
+
   def touch_settings
     settings["seen"] = true
   end
