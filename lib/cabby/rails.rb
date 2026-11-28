@@ -7,6 +7,8 @@ require "cabby/rails/identifiers"
 require "cabby/rails/state"
 require "cabby/rails/rpc"
 require "cabby/rails/remote_connections"
+require "cabby/rails/helper"
+require "cabby/rails/wiring"
 require "cabby/rails/railtie"
 
 module Cabby

@@ -43,7 +43,10 @@ module Cabby
         payload = parse(body)
         return plain(400, "Bad Request") unless payload
 
-        answer = within_app(Metadata.new(env).sid) { RPC.const_get(handler).new(payload).call }
+        sid = Metadata.new(env).sid
+        answer = ActiveSupport::Notifications.instrument("rpc.cabby", call: handler.to_s.downcase, sid: sid) do
+          within_app(sid) { RPC.const_get(handler).new(payload).call }
+        end
         [200, { "content-type" => "application/json" }, [JSON.generate(answer)]]
       end
 

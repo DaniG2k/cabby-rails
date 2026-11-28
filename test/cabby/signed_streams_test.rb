@@ -47,7 +47,7 @@ class SignedStreamsTest < ActiveSupport::TestCase
 
   test "the view helper" do
     with_cabby_config(secret: "s3cret") do
-      html = ApplicationController.render(inline: "<%= cabby_signed_stream_name('room-9') %>")
+      html = ActionController::Base.render(inline: "<%= cabby_signed_stream_name('room-9') %>")
 
       assert_equal Cabby.sign_stream("room-9"), CGI.unescapeHTML(html)
     end

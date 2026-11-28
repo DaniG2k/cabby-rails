@@ -3,6 +3,7 @@ require "cabby/errors"
 require "cabby/secrets"
 require "cabby/config"
 require "cabby/broadcast"
+require "cabby/signed_streams"
 
 module Cabby
   BROADCASTER_LOCK = Mutex.new
