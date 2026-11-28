@@ -1,0 +1,65 @@
+# cabby-rails
+
+The Rails integration for [Cabby](https://cabbyhq.com), the real-time server. Cabby holds the
+WebSocket connections and calls your app over HTTP to run your own
+`ApplicationCable::Connection` and channels. Pure Ruby, no extra services.
+
+## Install
+
+```ruby
+# Gemfile
+gem "cabby-rails"
+```
+
+## Mount the endpoint
+
+```ruby
+# config/routes.rb
+mount Cabby::Rails::RPC => "/_cabby"
+```
+
+Set the same secret for the app and the server:
+
+```sh
+export CABBY_SECRET=$(bin/rails secret)
+```
+
+Or in an initializer:
+
+```ruby
+Cabby.configure do |c|
+  c.secret = Rails.application.credentials.cabby_secret
+end
+```
+
+With no secret, the endpoint is open outside production and refuses every call in production.
+
+## Run Cabby
+
+```sh
+cabby --secret=$CABBY_SECRET --rpc_host=http://localhost:3000/_cabby
+```
+
+Clients connect to `ws://localhost:8080/cable` with the usual Action Cable client.
+
+## Channels
+
+Channels and connections run unchanged. A channel instance lives for one call, so values to keep
+between calls are declared:
+
+```ruby
+class ChatChannel < ApplicationCable::Channel
+  state_attr_accessor :room
+
+  def subscribed
+    self.room = Room.find(params[:id])
+    stream_for room
+  end
+end
+```
+
+`periodically` timers are not run.
+
+## License
+
+MIT

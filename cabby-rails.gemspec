@@ -1,0 +1,22 @@
+require_relative "lib/cabby/rails/version"
+
+Gem::Specification.new do |spec|
+  spec.name = "cabby-rails"
+  spec.version = Cabby::Rails::VERSION
+  spec.authors = ["Daniele Pestilli"]
+  spec.summary = "Rails integration for Cabby, the real-time server"
+  spec.description = "Runs a Rails app's Action Cable connections and channels for Cabby over HTTP RPC, " \
+                     "in pure Ruby."
+  spec.homepage = "https://cabbyhq.com"
+  spec.license = "MIT"
+  spec.required_ruby_version = ">= 3.2"
+  spec.metadata["rubygems_mfa_required"] = "true"
+
+  spec.files = Dir["lib/**/*.rb", "LICENSE", "README.md", "CHANGELOG.md"]
+  spec.require_paths = ["lib"]
+
+  spec.add_dependency "actioncable", ">= 7.2"
+  spec.add_dependency "activesupport", ">= 7.2"
+  spec.add_dependency "globalid", ">= 1.1"
+  spec.add_dependency "railties", ">= 7.2"
+end
