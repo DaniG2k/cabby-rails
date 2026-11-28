@@ -10,7 +10,8 @@ module Cabby
         Cabby::Rails::RPC.check_configuration(::Rails.logger)
         # Remote disconnects do not go through the adapter's broadcast, so they are wired
         # before the adapter is first used.
-        if ::ActionCable.server.config.cable&.fetch("adapter", nil).to_s == "cabby"
+        cable = ::ActionCable.server.config.cable || {}
+        if (cable[:adapter] || cable["adapter"]).to_s == "cabby"
           Cabby::Rails::RemoteConnections.install(::ActionCable.server)
         end
       end

@@ -19,6 +19,10 @@ class SubscriptionAdapterTest < ActionDispatch::IntegrationTest
     assert_instance_of ActionCable::SubscriptionAdapter::Cabby, pubsub
   end
 
+  test "with adapter: cabby the app's server has the gem's remote connections from boot" do
+    assert_instance_of Cabby::Rails::RemoteConnections, ActionCable.server.remote_connections
+  end
+
   test "ActionCable.server.broadcast reaches the server" do
     ActionCable.server.broadcast("chat_lobby", { text: "hi" })
 
