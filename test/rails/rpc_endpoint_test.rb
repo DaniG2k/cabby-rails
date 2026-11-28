@@ -179,6 +179,27 @@ class RpcEndpointTest < ActiveSupport::TestCase
     config.enable_reloading, reloader.check = previous
   end
 
+  test "a connection class that cannot be built answers error, not a server error" do
+    config = ActionCable.server.config
+    previous = config.connection_class
+    broken = Class.new(ApplicationCable::Connection) do
+      def initialize(*)
+        raise "cannot build"
+      end
+    end
+    config.connection_class = -> { broken }
+
+    %w[/connect /command /disconnect].each do |path|
+      response = nil
+      assert_error_reported(RuntimeError) { response = rack_post(path, { "command" => "subscribe" }) }
+
+      assert_equal 200, response.status, path
+      assert_equal({ "status" => 0, "error_msg" => "cannot build" }, json(response).slice("status", "error_msg"), path)
+    end
+  ensure
+    config.connection_class = previous
+  end
+
   test "calls run concurrently without sharing state" do
     threads = Array.new(8) do |i|
       Thread.new do
