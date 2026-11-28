@@ -67,31 +67,33 @@ class RpcEndpointTest < ActiveSupport::TestCase
     end
   end
 
-  test "without a secret the endpoint is open outside production" do
-    assert_equal 200, rack_post("/connect", ANONYMOUS).status
-  end
-
-  test "without a secret the endpoint refuses every call in production and says why" do
-    with_rails_env("production") do
-      response = rack_post("/connect", ANONYMOUS)
-
-      assert_equal 401, response.status
+  test "without a secret the endpoint is open in development and test" do
+    %w[development test].each do |env|
+      with_rails_env(env) { assert_equal 200, rack_post("/connect", ANONYMOUS).status, env }
     end
-    assert_match(/no CABBY_SECRET or CABBY_HTTP_RPC_SECRET/, log_output)
   end
 
-  test "the boot log says why the endpoint refuses calls in production" do
-    Cabby::Rails::RPC.check_configuration(Rails.logger)
+  test "without a secret the endpoint refuses every call outside development and test and says why" do
+    %w[production staging preview].each do |env|
+      clear_log
+      with_rails_env(env) { assert_equal 401, rack_post("/connect", ANONYMOUS).status, env }
+
+      assert_match(/no CABBY_SECRET or CABBY_HTTP_RPC_SECRET .* outside development and test/, log_output, env)
+    end
+  end
+
+  test "the boot log says why the endpoint refuses calls outside development and test" do
+    %w[development test].each { |env| with_rails_env(env) { Cabby::Rails::RPC.check_configuration(Rails.logger) } }
 
     assert_empty log_output
 
-    with_rails_env("production") { Cabby::Rails::RPC.check_configuration(Rails.logger) }
+    with_rails_env("staging") { Cabby::Rails::RPC.check_configuration(Rails.logger) }
 
-    assert_match(/no CABBY_SECRET or CABBY_HTTP_RPC_SECRET/, log_output)
+    assert_match(/no CABBY_SECRET or CABBY_HTTP_RPC_SECRET .* outside development and test/, log_output)
   end
 
-  test "a secret in production opens the endpoint to its bearer" do
-    with_rails_env("production") do
+  test "a secret opens the endpoint to its bearer in any environment" do
+    with_rails_env("staging") do
       with_cabby_config(secret: "s3cret") do |config|
         assert_equal 200, rack_post("/connect", ANONYMOUS, "HTTP_AUTHORIZATION" => "Bearer #{config.rpc_bearer}").status
       end
