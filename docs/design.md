@@ -92,7 +92,10 @@ lib/cabby/rails/rpc/{metadata,log_tags}.rb
 lib/cabby/rails/serializer.rb           # the one JSON form of identifiers and state
 lib/cabby/rails/identifiers.rb          # identifiers <-> string
 lib/cabby/rails/state.rb                # cstate / istate accessors for connections and channels
-lib/cabby/broadcast/{http,postgres,redis,nats}.rb
+lib/cabby/broadcast.rb                  # the broadcast JSON, choosing a broadcaster
+lib/cabby/broadcast/{http,postgres,redisx,redis,nats,redis_connection}.rb
+lib/cabby/errors.rb                     # Cabby::ConfigurationError, Cabby::BroadcastError
+lib/cabby/rails/remote_connections.rb   # remote_connections.where(...).disconnect
 lib/action_cable/subscription_adapter/cabby.rb
 lib/cabby/rails/turbo.rb
 lib/generators/cabby/setup/setup_generator.rb (+ templates)
@@ -165,22 +168,76 @@ not run; the gem warns once per channel class that declares one.
 
 ## 4. Broadcasting
 
-`ActionCable::SubscriptionAdapter::Cabby` (`adapter: cabby` in `config/cable.yml`) implements
-`broadcast(stream, payload)`; `subscribe` and `unsubscribe` are not used in this model. The
-payload every adapter sends is the server's broadcast JSON: `{"stream": name, "data": payload}`,
-with `"meta"` when options are given. `ActionCable.server.remote_connections` disconnects go out
-as `{"command": "disconnect", "payload": {"identifier": ..., "reconnect": ...}}`.
+Checked against `broadcast.rs`, `common.rs` and `common/json.rs` (cabby-core), `node/app.rs`,
+`postgres/{broadcast,schema,mod}.rs`, `redis/streamer.rs`, `nats.rs` and `cli/options.rs`.
 
-- **http** (default): `POST <broadcast_url>`, `Authorization: Bearer <broadcast key>`,
-  persistent connections, short open and read timeouts, one retry on a stale connection. The
-  default `broadcast_url` follows the server: `http://localhost:8080/_broadcast` when a broadcast
-  key or an application secret is configured (the server then serves broadcasts on its main
-  port), and `http://localhost:8090/_broadcast` only when neither is set. An explicit
-  `CABBY_BROADCAST_URL` or `broadcast_url` always wins.
-- **postgres**: `INSERT INTO <prefix>broadcasts (payload) VALUES ($1)` on
-  `ActiveRecord::Base.connection`, so a broadcast inside a transaction is sent only if it commits.
-- **redis**, **nats**: loaded only when the app already has the client gem; channel and subject
-  default to the server's.
+**One JSON for every broadcaster.** The server parses each payload the same way
+(`pub_sub_message_from_json`), whichever broadcaster it came through:
+
+- a message: `{"stream": name, "data": string, "meta": {...}}`. `data` is a string; the server
+  sends it to clients as the message, parsed as JSON when it is JSON. `meta` takes
+  `exclude_socket` (a session id: that client is skipped) and `transient` (kept out of the
+  stream's history); `broadcast_type` is the server's own (presence).
+- a batch: a JSON array of messages (accepted by every broadcaster).
+- a remote command: `{"command": "disconnect", "payload": {"identifier": string, "reconnect":
+  bool}}`. The server closes the sessions whose identifiers string is exactly `identifier`.
+
+`Cabby.broadcast(stream, data, exclude_socket:, transient:)` builds a message (`data`: a String
+as it is, anything else encoded once with `ActiveSupport::JSON`, as Action Cable encodes it);
+`Cabby.broadcast_batch([...])` sends an array; `Cabby.disconnect(identifiers, reconnect:)` the
+command. Inside an RPC call, `Cabby::Rails.current_sid` is the session id (from the call's
+metadata) and is cleared after it, so `exclude_socket: Cabby::Rails.current_sid` skips the
+sender.
+
+`ActionCable::SubscriptionAdapter::Cabby` (`adapter: cabby` in `config/cable.yml`) sends
+`broadcast(channel, payload)` through `Cabby.broadcast` (the payload is already encoded by Action
+Cable, so it goes as it is); `subscribe` only confirms and `unsubscribe` and `shutdown` do
+nothing, since the server holds the subscriptions. With the adapter set, the app's Action Cable
+server is given a `remote_connections` of the gem's (an extension of that one server object):
+`where(...).disconnect(reconnect:)` sends the disconnect command with `Identifiers.encode` of
+the given identifiers, the string `/connect` answered. An identifier left out of `where` counts
+as nil (as `/connect` leaves nil identifiers out); one the connection does not declare raises
+Action Cable's `InvalidIdentifiersError`. This subclasses Action Cable's `RemoteConnections` and
+`RemoteConnection`, overrides the private `valid_identifiers?`, and reads the identifiers from
+the instance variables Action Cable sets; all of it is the same in Rails 7.2, 8.0 and 8.1.
+
+**Broadcasters** (`broadcast_adapter`, named as the server's `--broadcast_adapter` values, so a
+shared `CABBY_BROADCAST_ADAPTER` list means the same on both sides; the gem uses the first
+entry):
+
+- **http** (default): `POST <broadcast_url>`, `Content-Type: application/json`, `Authorization:
+  Bearer <broadcast key>` when there is a key, none otherwise. The server answers `201`; `401` a
+  wrong key, `413` a body over its 1 MB default, `422` another method, `501` a payload it could
+  not hand on. The key is the explicit `broadcast_key` (`CABBY_BROADCAST_KEY`, `none` turns it
+  off as on the server), or hex HMAC-SHA256(secret, "broadcast-cable"). The default
+  `broadcast_url` follows the server: `http://localhost:8080/_broadcast` when a broadcast key or
+  an application secret is configured (the server then serves broadcasts on its main port), and
+  `http://localhost:8090/_broadcast` when neither is (also when the key is `none`). An explicit
+  `CABBY_BROADCAST_URL` or `broadcast_url` always wins. `Net::HTTP` only: up to 4 kept-alive
+  connections shared by threads, open timeout 2 s and read timeout 5 s
+  (`CABBY_BROADCAST_OPEN_TIMEOUT`, `CABBY_BROADCAST_READ_TIMEOUT`), one retry when a kept-alive
+  connection turns out closed, none after a timeout; a refusal raises `Cabby::BroadcastError`
+  with the status and the first 200 bytes of the body, never the key.
+- **postgres**: `INSERT INTO "<schema>"."<prefix>broadcasts" (payload) VALUES ($1)` through
+  `ActiveRecord::Base.with_connection`, so inside a transaction it is that transaction's
+  connection and the server sees the row only if it commits (the table's statement trigger
+  notifies `<channel>_in`; the server claims and deletes the rows). Schema `public`, prefix
+  `cabby_` (`CABBY_POSTGRES_SCHEMA`, `CABBY_POSTGRES_TABLE_PREFIX`), checked against the server's
+  rule (`^[A-Za-z_][A-Za-z0-9_]*$`, schema at most 63 bytes, prefix at most 37 or empty). The
+  server creates the table (`--postgres_auto_migrate`, on by default). Active Record is loaded
+  only for this broadcaster; without it, or on a connection that is not PostgreSQL, a
+  `Cabby::ConfigurationError` says what is missing.
+- **redisx**: `XADD <stream> * payload <json>` on the server's stream (`CABBY_REDISX_STREAM`,
+  default `__anycable__`), read by the server's consumer group `bx`, which it creates at the end
+  of the stream (`$`), so entries added before the server first starts are not read. The form
+  the server recommends for Redis.
+- **redis**: `PUBLISH <channel> <json>` (`CABBY_REDIS_CHANNEL`, default `__anycable__`). The
+  server keeps this form for existing setups and delivers it live only, without history.
+- **nats**: `PUBLISH <subject> <json>`, flushed (`CABBY_NATS_SERVERS`, default
+  `nats://127.0.0.1:4222`; `CABBY_NATS_CHANNEL`, default `__anycable__`).
+- Redis takes `CABBY_REDIS_URL`, then `REDIS_URL`, default `redis://localhost:6379`. The client
+  gem is the app's (redis-client, or redis; nats-pure for NATS) and is loaded only for the
+  broadcaster in use; a missing one is a `Cabby::ConfigurationError` naming the gem to add.
 
 ## 5. Configuration, Turbo, generator
 

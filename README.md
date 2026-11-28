@@ -45,6 +45,36 @@ Clients connect to `ws://localhost:8080/cable` with the usual Action Cable clien
 forwards the `Cookie` header by default; list any other header `connect` reads:
 `--headers=cookie,x-tenant`.
 
+## Broadcasting
+
+```yaml
+# config/cable.yml
+production:
+  adapter: cabby
+```
+
+`ActionCable.server.broadcast`, `broadcast_to` and
+`ActionCable.server.remote_connections.where(current_user: user).disconnect` then reach Cabby.
+From anywhere in the app:
+
+```ruby
+Cabby.broadcast("chat_#{room.id}", { text: "hi" })
+Cabby.broadcast("chat_#{room.id}", { text: "hi" }, exclude_socket: Cabby::Rails.current_sid) # not the sender
+```
+
+| `CABBY_BROADCAST_ADAPTER` | Run Cabby with | Needs |
+|---|---|---|
+| `http` (default) | `--broadcast_adapter=http` | nothing |
+| `postgres` | `--broadcast_adapter=postgres --postgres_url=...` | Active Record on PostgreSQL; delivered only if the transaction commits |
+| `redisx` | `--broadcast_adapter=redisx` | `redis-client` or `redis` |
+| `redis` | `--broadcast_adapter=redis` | `redis-client` or `redis` |
+| `nats` | `--broadcast_adapter=nats` | `nats-pure` |
+
+The app reads the same variables as the server (`CABBY_BROADCAST_KEY`, `CABBY_REDIS_URL`,
+`CABBY_NATS_SERVERS`, `CABBY_POSTGRES_SCHEMA`, ...), with the server's defaults.
+`CABBY_BROADCAST_URL` defaults to `http://localhost:8080/_broadcast` when a secret or broadcast
+key is set, `http://localhost:8090/_broadcast` otherwise.
+
 ## Channels
 
 Channels and connections run unchanged. A channel instance lives for one call, so values to keep

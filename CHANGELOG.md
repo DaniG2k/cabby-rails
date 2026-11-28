@@ -9,3 +9,9 @@
   the RPC bearer is derived from the secret the way the server derives it.
 - `state_attr_accessor` on connections and channels, kept by the server between calls.
 - A rejected subscription starts no streams.
+- `adapter: cabby` for Action Cable: `ActionCable.server.broadcast`, `broadcast_to` and
+  `remote_connections.where(...).disconnect` reach the server.
+- `Cabby.broadcast`, `Cabby.broadcast_batch` and `Cabby.disconnect`, with `exclude_socket:` and
+  `Cabby::Rails.current_sid`.
+- Broadcasters: HTTP (default), PostgreSQL (delivered only on commit), Redis streams, Redis
+  pub/sub and NATS, configured with the server's own variables and defaults.
