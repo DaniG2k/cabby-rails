@@ -31,7 +31,8 @@ module Cabby
           failed = run { channel.subscribe_to_channel }
           return error(failed.message) if failed
 
-          return answer(FAILURE) if Compat.rejected?(channel)
+          # A rejected subscription starts no streams, whatever the channel did before `reject`.
+          return answer(FAILURE, streams: [], stopped_streams: [], stop_streams: true) if Compat.rejected?(channel)
 
           answer(SUCCESS, channel: channel)
         end
