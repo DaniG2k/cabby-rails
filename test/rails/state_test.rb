@@ -5,19 +5,19 @@ class StateTest < ActiveSupport::TestCase
 
   setup { User.finds = 0 }
 
-  test "values are JSON, records are GlobalID strings" do
+  test "values are JSON, records are tagged GlobalIDs" do
     store = Store.new
     store.write("count", 42)
     store.write("name", "x")
     store.write("user", User.find(1))
     store.write("options", { "b" => 1, "a" => true })
 
-    assert_equal({ "count" => "42", "name" => '"x"', "user" => '"gid://dummy/User/1"',
+    assert_equal({ "count" => "42", "name" => '"x"', "user" => '{"_cabby_gid":"gid://dummy/User/1"}',
                    "options" => '{"a":true,"b":1}' }, store.changes)
   end
 
   test "values read back from their encoding" do
-    store = Store.new("count" => "42", "user" => '"gid://dummy/User/2"', "options" => '{"a":[1,2]}')
+    store = Store.new("count" => "42", "user" => '{"_cabby_gid":"gid://dummy/User/2"}', "options" => '{"a":[1,2]}')
 
     assert_equal 42, store.read("count")
     assert_equal({ "a" => [1, 2] }, store.read("options"))
@@ -59,6 +59,24 @@ class StateTest < ActiveSupport::TestCase
     assert_nil store.read("empty")
     assert_equal "not json", store.read("raw")
     assert_empty store.changes
+  end
+
+  test "a string that looks like a GlobalID reads back as a string" do
+    store = Store.new
+    store.write("room", "gid://dummy/User/1")
+    encoded = store.changes
+
+    assert_equal({ "room" => '"gid://dummy/User/1"' }, encoded)
+    assert_equal "gid://dummy/User/1", Store.new(encoded).read("room")
+    assert_equal 0, User.finds
+  end
+
+  test "a hash with the reserved record key is refused" do
+    store = Store.new
+    store.write("options", { "nested" => [{ "_cabby_gid" => "gid://dummy/User/1" }] })
+
+    error = assert_raises(ArgumentError) { store.changes }
+    assert_match(/_cabby_gid/, error.message)
   end
 
   test "state_attr_accessor works on plain connections and channels too" do

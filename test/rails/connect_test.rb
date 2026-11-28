@@ -7,7 +7,7 @@ class ConnectTest < ActionDispatch::IntegrationTest
   test "a signed cookie identifies the user; the answer is success with the welcome message" do
     answer = connect!(cookie: login_cookies(user_id: 1))
 
-    assert_equal '{"current_user":"gid://dummy/User/1"}', answer["identifiers"]
+    assert_equal '{"current_user":{"_cabby_gid":"gid://dummy/User/1"}}', answer["identifiers"]
     assert_equal [WELCOME], transmissions(answer)
     assert_equal "", answer["error_msg"]
   end
@@ -15,7 +15,7 @@ class ConnectTest < ActionDispatch::IntegrationTest
   test "the session cookie identifies the user" do
     answer = connect!(cookie: login_cookies(session_user_id: 2))
 
-    assert_equal '{"current_user":"gid://dummy/User/2"}', answer["identifiers"]
+    assert_equal '{"current_user":{"_cabby_gid":"gid://dummy/User/2"}}', answer["identifiers"]
   end
 
   test "an encrypted cookie is readable" do
@@ -27,13 +27,26 @@ class ConnectTest < ActionDispatch::IntegrationTest
   test "request headers and query parameters are readable" do
     answer = connect!(cookie: login_cookies(user_id: 1), headers: { "x-tenant" => "acme" }, query: "visit=7")
 
-    assert_equal '{"current_user":"gid://dummy/User/1","tenant":"acme","visit":7}', answer["identifiers"]
+    assert_equal '{"current_user":{"_cabby_gid":"gid://dummy/User/1"},"tenant":"acme","visit":7}', answer["identifiers"]
   end
 
   test "several identifiers of each kind" do
     answer = connect!(query: "anonymous=1&visit=42", headers: { "x-tenant" => "acme" })
 
     assert_equal({ "tenant" => "acme", "visit" => 42 }, JSON.parse(answer["identifiers"]))
+  end
+
+  test "an identifier string that looks like a GlobalID stays a string on later calls" do
+    answer = connect!(query: "anonymous=1", headers: { "x-tenant" => "gid://dummy/User/1" })
+
+    assert_equal '{"tenant":"gid://dummy/User/1"}', answer["identifiers"]
+
+    id = identifier("ChatChannel", room: "lobby")
+    performed = command("message", id, identifiers: answer["identifiers"], data: { "action" => "identity" },
+                                       istate: { "room" => '"lobby"' })
+
+    assert_equal({ "tenant" => "gid://dummy/User/1", "tenant_class" => "String" },
+                 transmissions(performed).first["message"])
   end
 
   test "nil identifiers are left out" do

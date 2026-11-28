@@ -1,7 +1,7 @@
 require "test_helper"
 
 class SubscribeTest < ActionDispatch::IntegrationTest
-  ALICE = '{"current_user":"gid://dummy/User/1"}'.freeze
+  ALICE = '{"current_user":{"_cabby_gid":"gid://dummy/User/1"}}'.freeze
 
   test "subscribed with stream_from answers the stream and the confirmation" do
     id = identifier("ChatChannel", room: "lobby")

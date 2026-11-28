@@ -54,6 +54,16 @@ class EndToEndTest < ActiveSupport::TestCase
     assert_equal({ "identifier" => CHAT, "message" => { "text" => "over here" } }, client.receive)
   end
 
+  test "a client string that looks like a GlobalID stays a string in channel state" do
+    start_cabby
+    client = subscribed_client(user_id: 1)
+
+    client.perform(CHAT, "remember", room: "gid://dummy/User/2", locale: "gid://dummy/User/2")
+    client.perform(CHAT, "state_classes")
+
+    assert_equal({ "room" => "String", "locale" => "String" }, client.receive["message"])
+  end
+
   test "a rejected subscription starts no streams" do
     start_cabby
     client = subscribed_client(user_id: 1)

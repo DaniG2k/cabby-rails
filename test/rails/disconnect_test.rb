@@ -1,7 +1,7 @@
 require "test_helper"
 
 class DisconnectTest < ActionDispatch::IntegrationTest
-  ALICE = '{"current_user":"gid://dummy/User/1","tenant":"acme"}'.freeze
+  ALICE = '{"current_user":{"_cabby_gid":"gid://dummy/User/1"},"tenant":"acme"}'.freeze
 
   test "unsubscribe runs unsubscribed and stops the streams" do
     id = identifier("ChatChannel", room: "lobby")
@@ -17,7 +17,7 @@ class DisconnectTest < ActionDispatch::IntegrationTest
   test "disconnect runs each subscription's unsubscribed, then the connection's disconnect" do
     chat = identifier("ChatChannel", room: "lobby")
     user = identifier("UserChannel")
-    istate = { chat => { "room" => '"lobby"', "member" => '"gid://dummy/User/2"' }.to_json }
+    istate = { chat => { "room" => '"lobby"', "member" => '{"_cabby_gid":"gid://dummy/User/2"}' }.to_json }
 
     answer = rpc(:disconnect, "identifiers" => ALICE, "subscriptions" => [chat, user],
                               "env" => cable_env(cstate: { "locale" => '"fr"' }, istate: istate))

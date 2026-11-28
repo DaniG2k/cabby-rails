@@ -1,7 +1,7 @@
 require "test_helper"
 
 class MessageTest < ActionDispatch::IntegrationTest
-  ALICE = '{"current_user":"gid://dummy/User/1"}'.freeze
+  ALICE = '{"current_user":{"_cabby_gid":"gid://dummy/User/1"}}'.freeze
   LOBBY = { "room" => '"lobby"' }.freeze
 
   setup { @id = identifier("ChatChannel", room: "lobby") }

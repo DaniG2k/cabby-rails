@@ -10,10 +10,11 @@ class IdentifiersTest < ActiveSupport::TestCase
 
   setup { User.finds = 0 }
 
-  test "records as GlobalID strings, everything else as JSON, keys sorted, no spaces" do
+  test "records as tagged GlobalIDs, everything else as JSON, keys sorted, no spaces" do
     connection = build(BA, tenant: "acme", current_user: User.find(1), visit: 7)
 
-    assert_equal '{"current_user":"gid://dummy/User/1","tenant":"acme","visit":7}', Identifiers.dump(connection)
+    assert_equal '{"current_user":{"_cabby_gid":"gid://dummy/User/1"},"tenant":"acme","visit":7}',
+                 Identifiers.dump(connection)
   end
 
   test "the same identifiers in another declaration and assignment order give the same string" do
@@ -55,7 +56,7 @@ class IdentifiersTest < ActiveSupport::TestCase
 
   test "records are found only when read" do
     restored = BA.allocate
-    Identifiers.restore(restored, '{"current_user":"gid://dummy/User/2","tenant":"acme"}')
+    Identifiers.restore(restored, '{"current_user":{"_cabby_gid":"gid://dummy/User/2"},"tenant":"acme"}')
 
     assert_equal 0, User.finds
     assert_equal "bob", restored.current_user.name
@@ -66,10 +67,36 @@ class IdentifiersTest < ActiveSupport::TestCase
 
   test "a restored identifier can be reassigned" do
     restored = BA.allocate
-    Identifiers.restore(restored, '{"current_user":"gid://dummy/User/2"}')
+    Identifiers.restore(restored, '{"current_user":{"_cabby_gid":"gid://dummy/User/2"}}')
     restored.current_user = User.find(1)
 
     assert_equal 1, restored.current_user.id
+  end
+
+  test "a string that looks like a GlobalID stays a string" do
+    original = Identifiers.dump(build(BA, tenant: "gid://dummy/User/1"))
+
+    assert_equal '{"tenant":"gid://dummy/User/1"}', original
+
+    restored = BA.allocate
+    Identifiers.restore(restored, original)
+
+    assert_equal "gid://dummy/User/1", restored.tenant
+    assert_equal 0, User.finds
+  end
+
+  test "the record tag is looked up only as a one-key object" do
+    restored = BA.allocate
+    Identifiers.restore(restored, '{"tenant":{"_cabby_gid":"gid://dummy/User/1","other":1}}')
+
+    assert_equal({ "_cabby_gid" => "gid://dummy/User/1", "other" => 1 }, restored.tenant)
+  end
+
+  test "a hash with the reserved record key is refused" do
+    error = assert_raises(ArgumentError) { Identifiers.dump(build(BA, tenant: { "_cabby_gid" => "x" })) }
+
+    assert_match(/_cabby_gid/, error.message)
+    assert_raises(ArgumentError) { Identifiers.encode(tenant: { _cabby_gid: "x" }) }
   end
 
   test "unknown keys and malformed strings restore nothing" do

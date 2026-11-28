@@ -3,7 +3,7 @@ require "test_helper"
 # Channel instances last one call: declared state goes to the server in the answer's env and
 # comes back in the next request's env.
 class StateRoundTripTest < ActionDispatch::IntegrationTest
-  ALICE = '{"current_user":"gid://dummy/User/1"}'.freeze
+  ALICE = '{"current_user":{"_cabby_gid":"gid://dummy/User/1"}}'.freeze
 
   setup { @id = identifier("ChatChannel", room: "lobby") }
 
@@ -14,7 +14,8 @@ class StateRoundTripTest < ActionDispatch::IntegrationTest
     remembered = perform("remember", { "member" => 2, "settings" => { "b" => 1, "a" => 2 }, "locale" => "fr" },
                          istate: istate)
 
-    assert_equal({ "member" => '"gid://dummy/User/2"', "settings" => '{"a":2,"b":1}' }, remembered["env"]["istate"])
+    assert_equal({ "member" => '{"_cabby_gid":"gid://dummy/User/2"}', "settings" => '{"a":2,"b":1}' },
+                 remembered["env"]["istate"])
     assert_equal({ "locale" => '"fr"' }, remembered["env"]["cstate"])
 
     recalled = perform("recall", {}, istate: istate.merge(remembered["env"]["istate"]),
@@ -24,6 +25,18 @@ class StateRoundTripTest < ActionDispatch::IntegrationTest
                  transmissions(recalled).first["message"])
     assert_equal({}, recalled["env"]["istate"], "nothing changed")
     assert_equal({}, recalled["env"]["cstate"], "nothing changed")
+  end
+
+  test "client strings that look like GlobalIDs stay strings in channel and connection state" do
+    gid = "gid://dummy/User/1"
+    remembered = perform("remember", { "room" => gid, "locale" => gid }, istate: {})
+
+    assert_equal({ "room" => gid.to_json }, remembered["env"]["istate"])
+    assert_equal({ "locale" => gid.to_json }, remembered["env"]["cstate"])
+
+    classes = perform("state_classes", {}, istate: remembered["env"]["istate"], cstate: remembered["env"]["cstate"])
+
+    assert_equal({ "room" => "String", "locale" => "String" }, transmissions(classes).first["message"])
   end
 
   test "a value changed in place is sent back" do

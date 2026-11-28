@@ -39,6 +39,14 @@ class ChatChannel < ApplicationCable::Channel
     transmit({ room: room, member: member&.name, settings: settings, locale: connection.locale })
   end
 
+  def state_classes
+    transmit({ room: room.class.name, locale: connection.locale.class.name })
+  end
+
+  def identity
+    transmit({ tenant: connection.tenant, tenant_class: connection.tenant.class.name })
+  end
+
   def touch_settings
     settings["seen"] = true
   end
