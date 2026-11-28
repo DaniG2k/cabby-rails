@@ -1,0 +1,115 @@
+module Cabby
+  module Rails
+    class RPC
+      # POST /command: subscribe, unsubscribe or message, for one channel of the connection.
+      class Command < Handler
+        # Warned once per class and process, not per call.
+        PERIODIC_WARNINGS = Concurrent::Map.new
+
+        private
+
+        def perform
+          @identifier = @payload["identifier"].to_s
+          Identifiers.restore(connection, @payload["connection_identifiers"])
+
+          case @payload["command"]
+          when "subscribe" then subscribe
+          when "unsubscribe" then unsubscribe
+          when "message" then message
+          else error("unknown command: #{@payload["command"].inspect}")
+          end
+        rescue StandardError => e
+          report(e)
+          error(e.message)
+        end
+
+        def subscribe
+          channel = build_channel(@identifier, @istate)
+          return unknown_channel unless channel
+
+          warn_about_periodic_timers(channel.class)
+          failed = run { channel.subscribe_to_channel }
+          return error(failed.message) if failed
+
+          return answer(FAILURE) if Compat.rejected?(channel)
+
+          answer(SUCCESS, channel: channel)
+        end
+
+        def unsubscribe
+          channel = build_channel(@identifier, @istate)
+          failed = channel && run { channel.unsubscribe_from_channel }
+          return error(failed.message) if failed
+
+          answer(SUCCESS, stop_streams: true)
+        end
+
+        def message
+          channel = build_channel(@identifier, @istate)
+          return answer(FAILURE, error_msg: not_found_message) unless channel
+
+          data = ActiveSupport::JSON.decode(@payload["data"].to_s)
+          return error("message data must be a JSON object") unless data.is_a?(Hash)
+
+          action = (data["action"].presence || "receive").to_s
+          return unknown_action(channel, action) unless channel.class.action_methods.include?(action)
+
+          failed = run { channel.perform_action(data) }
+          failed ? error(failed.message) : answer(SUCCESS, channel: channel)
+        rescue JSON::ParserError
+          error("message data must be a JSON object")
+        end
+
+        # Runs app code as Action Cable runs a command: inside the connection's command
+        # callbacks, with its rescue_from handlers. Returns the exception, if any.
+        def run(&)
+          connection.run_callbacks(:command, &)
+          nil
+        rescue StandardError => e
+          report(e) unless connection.rescue_with_handler(e)
+          e
+        end
+
+        def unknown_channel
+          logger.error(not_found_message)
+          connection.transmit(identifier: @identifier, type: Compat::REJECTION)
+          answer(FAILURE, error_msg: not_found_message, streams: [], stop_streams: true)
+        end
+
+        def not_found_message
+          params = channel_params(@identifier)
+          "Subscription class not found: #{(params && params[:channel]).inspect}"
+        end
+
+        def unknown_action(channel, action)
+          message = "Unable to process #{channel.class.name}##{action}"
+          logger.error(message)
+          answer(FAILURE, error_msg: message, transmissions: [])
+        end
+
+        def warn_about_periodic_timers(channel_class)
+          return unless Compat.periodic_timers?(channel_class)
+          return unless PERIODIC_WARNINGS.put_if_absent(channel_class.name, true).nil?
+
+          logger.warn("Cabby: #{channel_class.name} declares periodically timers, which are not run: " \
+                      "a channel instance lasts one RPC call.")
+        end
+
+        def answer(status, channel: nil, **fields)
+          pubsub = server.pubsub
+          {
+            status: status, disconnect: socket.closed?, stop_streams: pubsub.stop_all?,
+            streams: pubsub.streams, stopped_streams: pubsub.stopped_streams,
+            transmissions: socket.transmissions, error_msg: "",
+            env: { cstate: connection.cabby_state.changes, istate: channel ? channel.cabby_state.changes : {} }
+          }.merge(fields)
+        end
+
+        def error(message)
+          { status: ERROR, disconnect: false, stop_streams: false, streams: [], stopped_streams: [],
+            transmissions: [], error_msg: message, env: { cstate: {}, istate: {} } }
+        end
+      end
+    end
+  end
+end
