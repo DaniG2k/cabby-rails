@@ -1,0 +1,87 @@
+require "test_helper"
+
+# /connect runs the app's own ApplicationCable::Connection#connect.
+class ConnectTest < ActionDispatch::IntegrationTest
+  WELCOME = { "type" => "welcome" }.freeze
+
+  test "a signed cookie identifies the user; the answer is success with the welcome message" do
+    answer = connect!(cookie: login_cookies(user_id: 1))
+
+    assert_equal '{"current_user":"gid://dummy/User/1"}', answer["identifiers"]
+    assert_equal [WELCOME], transmissions(answer)
+    assert_equal "", answer["error_msg"]
+  end
+
+  test "the session cookie identifies the user" do
+    answer = connect!(cookie: login_cookies(session_user_id: 2))
+
+    assert_equal '{"current_user":"gid://dummy/User/2"}', answer["identifiers"]
+  end
+
+  test "an encrypted cookie is readable" do
+    answer = connect!(cookie: login_cookies(user_id: 1, token: "t0k"))
+
+    assert_equal({ "token" => '"t0k"' }, answer["env"]["cstate"])
+  end
+
+  test "request headers and query parameters are readable" do
+    answer = connect!(cookie: login_cookies(user_id: 1), headers: { "x-tenant" => "acme" }, query: "visit=7")
+
+    assert_equal '{"current_user":"gid://dummy/User/1","tenant":"acme","visit":7}', answer["identifiers"]
+  end
+
+  test "several identifiers of each kind" do
+    answer = connect!(query: "anonymous=1&visit=42", headers: { "x-tenant" => "acme" })
+
+    assert_equal({ "tenant" => "acme", "visit" => 42 }, JSON.parse(answer["identifiers"]))
+  end
+
+  test "nil identifiers are left out" do
+    answer = connect!(query: "anonymous=1")
+
+    assert_equal "{}", answer["identifiers"]
+  end
+
+  test "reject_unauthorized_connection answers failure with the disconnect message" do
+    answer = rpc(:connect, "env" => cable_env(query: "reject=1", cookie: login_cookies(user_id: 1)))
+
+    assert_equal RpcHelpers::STATUS[:failure], answer["status"]
+    assert_equal [{ "type" => "disconnect", "reason" => "unauthorized", "reconnect" => false }], transmissions(answer)
+    assert_equal "", answer["identifiers"]
+  end
+
+  test "a connection without a user is rejected" do
+    answer = rpc(:connect, "env" => cable_env)
+
+    assert_equal RpcHelpers::STATUS[:failure], answer["status"]
+    assert_equal "disconnect", transmissions(answer).first["type"]
+  end
+
+  test "an exception in connect answers error and is reported" do
+    answer = nil
+    assert_error_reported(RuntimeError) do
+      answer = rpc(:connect, "env" => cable_env(query: "raise=1"))
+    end
+
+    assert_equal RpcHelpers::STATUS[:error], answer["status"]
+    assert_equal "connect failed", answer["error_msg"]
+    assert_empty answer["transmissions"]
+  end
+
+  test "connection state set in connect is sent back" do
+    answer = connect!(query: "anonymous=1&locale=fr")
+
+    assert_equal({ "locale" => '"fr"' }, answer["env"]["cstate"])
+  end
+
+  test "the request carries the URL's host, path and scheme" do
+    answer = rpc(:connect, "env" => { "url" => "wss://chat.example.com:8443/socket?anonymous=1",
+                                      "headers" => { "REMOTE_ADDR" => "203.0.113.9" } })
+
+    assert_equal RpcHelpers::STATUS[:success], answer["status"]
+    connect = Events.wait_for(:connect)
+
+    assert_equal "https://chat.example.com:8443/socket?anonymous=1", connect[:url]
+    assert_equal "203.0.113.9", connect[:ip]
+  end
+end

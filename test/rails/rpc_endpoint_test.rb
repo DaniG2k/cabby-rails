@@ -183,6 +183,6 @@ class RpcEndpointTest < ActiveSupport::TestCase
 
     identifiers = threads.map(&:value).map { |answer| JSON.parse(answer["identifiers"]) }
 
-    assert_equal (0...8).to_a, identifiers.map { |ids| ids["visit"] }
+    assert_equal((0...8).to_a, identifiers.map { |ids| ids["visit"] })
   end
 end

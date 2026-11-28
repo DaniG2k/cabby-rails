@@ -28,9 +28,13 @@ Naming/FileName:
 
 Metrics/AbcSize:
   Max: 30
+  Exclude:
+    - "test/**/*"
 
 Metrics/MethodLength:
   Max: 25
+  Exclude:
+    - "test/**/*"
 
 Metrics/ClassLength:
   Max: 200
