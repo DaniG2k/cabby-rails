@@ -1,6 +1,7 @@
 require "rails"
 require "action_controller/railtie"
 require "action_cable/engine"
+require "turbo-rails"
 require "cabby-rails"
 
 module Dummy

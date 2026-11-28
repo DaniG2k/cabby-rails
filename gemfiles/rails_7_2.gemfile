@@ -16,6 +16,7 @@ gem "rake", ">= 13"
 gem "redis", ">= 4.8", require: false
 gem "redis-client", ">= 0.22", require: false
 gem "rubocop", ">= 1.60", require: false
+gem "turbo-rails", ">= 2.0"
 gem "websocket-driver", ">= 0.7"
 
 # Active Support before 8.1 passes JSON.generate an option json 3 (Ruby 4.0's) no longer takes.
