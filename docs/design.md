@@ -228,13 +228,13 @@ entry):
   only for this broadcaster; without it, or on a connection that is not PostgreSQL, a
   `Cabby::ConfigurationError` says what is missing.
 - **redisx**: `XADD <stream> * payload <json>` on the server's stream (`CABBY_REDISX_STREAM`,
-  default `__anycable__`), read by the server's consumer group `bx`, which it creates at the end
+  default: the server's own name, `Cabby::Config::SERVER_BROADCAST_NAME`), read by the server's consumer group `bx`, which it creates at the end
   of the stream (`$`), so entries added before the server first starts are not read. The form
   the server recommends for Redis.
-- **redis**: `PUBLISH <channel> <json>` (`CABBY_REDIS_CHANNEL`, default `__anycable__`). The
+- **redis**: `PUBLISH <channel> <json>` (`CABBY_REDIS_CHANNEL`, default: the server's name). The
   server keeps this form for existing setups and delivers it live only, without history.
 - **nats**: `PUBLISH <subject> <json>`, flushed (`CABBY_NATS_SERVERS`, default
-  `nats://127.0.0.1:4222`; `CABBY_NATS_CHANNEL`, default `__anycable__`).
+  `nats://127.0.0.1:4222`; `CABBY_NATS_CHANNEL`, default: the server's name).
 - Redis takes `CABBY_REDIS_URL`, then `REDIS_URL`, default `redis://localhost:6379`. The client
   gem is the app's (redis-client, or redis; nats-pure for NATS) and is loaded only for the
   broadcaster in use; a missing one is a `Cabby::ConfigurationError` naming the gem to add.

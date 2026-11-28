@@ -70,6 +70,6 @@ class RedisBroadcastTest < Minitest::Test
     Cabby::Broadcast::Redisx.from_config(config).tap { |b| b.broadcast(JSON_BODY) }.shutdown
 
     assert_equal 1, @client.call("XLEN", "configured")
-    assert_equal "__anycable__", Cabby::Broadcast::Redis.from_config(Cabby::Config.new({})).channel
+    assert_equal Cabby::Config::SERVER_BROADCAST_NAME, Cabby::Broadcast::Redis.from_config(Cabby::Config.new({})).channel
   end
 end
