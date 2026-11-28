@@ -52,8 +52,9 @@ class SubscriptionAdapterTest < ActionDispatch::IntegrationTest
   test "remote_connections.where(...).disconnect sends the identifiers string /connect answered" do
     connected = connect!(cookie: login_cookies(user_id: 1))
 
-    ActionCable.server.remote_connections.where(current_user: User.find(1)).disconnect
-    ActionCable.server.remote_connections.where(current_user: User.find(1)).disconnect(reconnect: false)
+    ActionCable.server.remote_connections.where(current_user: User.find(1), tenant: nil, visit: nil).disconnect
+    ActionCable.server.remote_connections.where(current_user: User.find(1), tenant: nil, visit: nil)
+               .disconnect(reconnect: false)
 
     assert_equal [
       { "command" => "disconnect", "payload" => { "identifier" => connected["identifiers"], "reconnect" => true } },
@@ -69,9 +70,16 @@ class SubscriptionAdapterTest < ActionDispatch::IntegrationTest
     assert_equal connected["identifiers"], @recorder.payloads.sole.dig("payload", "identifier")
   end
 
+  test "every declared identifier is required, as in Action Cable" do
+    assert_raises(ActionCable::RemoteConnections::RemoteConnection::InvalidIdentifiersError) do
+      ActionCable.server.remote_connections.where(current_user: User.find(1))
+    end
+    assert_empty @recorder.sent
+  end
+
   test "an identifier the connection does not declare is refused" do
     assert_raises(ActionCable::RemoteConnections::RemoteConnection::InvalidIdentifiersError) do
-      ActionCable.server.remote_connections.where(curent_user: User.find(1))
+      ActionCable.server.remote_connections.where(curent_user: User.find(1), tenant: nil, visit: nil)
     end
     assert_empty @recorder.sent
   end

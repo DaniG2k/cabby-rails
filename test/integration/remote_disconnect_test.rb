@@ -22,11 +22,12 @@ class RemoteDisconnectTest < ActiveSupport::TestCase
     Cabby.config = @previous_config if @previous_config
   end
 
-  test "remote_connections.where(current_user:).disconnect closes that user's client only" do
+  test "remote_connections.where(...).disconnect closes that user's client only" do
     alice = subscribed_client(user_id: 1)
     bob = subscribed_client(user_id: 2)
 
-    ActionCable.server.remote_connections.where(current_user: User.find(1)).disconnect(reconnect: false)
+    ActionCable.server.remote_connections.where(current_user: User.find(1), tenant: nil,
+                                                visit: nil).disconnect(reconnect: false)
 
     message = alice.receive
 
@@ -40,7 +41,7 @@ class RemoteDisconnectTest < ActiveSupport::TestCase
   test "reconnect defaults to true" do
     alice = subscribed_client(user_id: 1)
 
-    ActionCable.server.remote_connections.where(current_user: User.find(1)).disconnect
+    ActionCable.server.remote_connections.where(current_user: User.find(1), tenant: nil, visit: nil).disconnect
 
     message = alice.receive
 
