@@ -140,15 +140,20 @@ Per call:
 - An exception raised by app code answers status `0` with the message and is reported through
   the Rails error reporter; the HTTP status stays `200`.
 
-Identifiers are serialized as a JSON object: records as GlobalID strings, everything else as
-JSON. The string is deterministic: keys sorted at every level, no spaces, nil identifiers left
-out, records always as `to_global_id.to_s`, so the same identifiers give the same bytes whatever
-order they were declared or assigned in. It has to be: the server keeps the string `/connect`
-answered and matches it byte for byte, and
-`ActionCable.server.remote_connections.where(current_user: user).disconnect` (Phase 2) builds
-the string for `user` on its own (`Identifiers.encode`). Restored records are looked up when
-first read, not on every call. A string value that is a valid GlobalID of the app reads back as
-the record, in identifiers and in state alike. State lives on the server between calls, so a channel instance does not outlive a call:
+Identifiers and state share one JSON form: a record is the one-key object
+`{"_cabby_gid": "gid://app/Model/1"}` (always `to_global_id.to_s`), everything else is plain
+JSON. Only that tag is looked up when reading back; every string stays a string, so a value a
+client sent (`self.room = data["room"]`) can never come back as a record. To keep the tag for
+records only, dumping a hash that has the key `_cabby_gid` raises `ArgumentError`.
+
+The identifiers string is deterministic: keys sorted at every level, no spaces, nil identifiers
+left out, so the same identifiers give the same bytes whatever order they were declared or
+assigned in. It has to be: the server keeps the string `/connect` answered and matches it byte
+for byte, and `ActionCable.server.remote_connections.where(current_user: user).disconnect`
+builds the string for `user` on its own (`Identifiers.encode`). Restored records are looked up
+when first read, not on every call.
+
+State lives on the server between calls, so a channel instance does not outlive a call:
 values to keep are declared (`state_attr_accessor :room_id` on a channel for `istate`, on the
 connection for `cstate`). Periodic timers (`periodically`) need a long-lived process and are
 not run; the gem warns once per channel class that declares one.

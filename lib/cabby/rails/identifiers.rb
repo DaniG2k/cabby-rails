@@ -19,8 +19,8 @@ module Cabby
         parse(string).each do |name, value|
           next unless names.include?(name)
 
-          if value.is_a?(String) && Serializer.global_id?(value)
-            restore_lazily(connection, name, value)
+          if Serializer.record?(value)
+            restore_lazily(connection, name, value[Serializer::GLOBAL_ID_KEY])
           else
             connection.public_send(:"#{name}=", Serializer.load(value))
           end
