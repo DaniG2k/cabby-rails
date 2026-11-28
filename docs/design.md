@@ -6,8 +6,8 @@ no other integration gem underneath. A Rails app adopts Cabby with Cabby's own n
 
 Everything below was checked against the Cabby server source (0.5.3): `crates/cabby-server/src/rpc/http.rs`,
 `rpc/mod.rs`, `crates/cabby-core/proto/rpc.proto`, `crates/cabby-core/src/protocol.rs`,
-`crates/cabby-core/src/utils/message_verifier.rs`, `crates/cabby-server/src/broadcast.rs` and
-`postgres/broadcast.rs`.
+`crates/cabby-core/src/utils/message_verifier.rs`, `crates/cabby-server/src/broadcast.rs`,
+`postgres/broadcast.rs`, `cli/options.rs`, `node/app.rs` and `server/request.rs`.
 
 ## 1. The HTTP RPC contract (what Cabby sends, what it expects back)
 
@@ -24,8 +24,15 @@ Cabby started with `--rpc_host=http://app.example/_cabby` calls:
   `null` counts as unset.
 - `Env` is `{"url", "headers": {name => value}, "cstate": {k => v}, "istate": {k => v}}`. For a
   command, `istate` is the state of that channel. For a disconnect, `istate` maps each
-  subscription identifier to the JSON of its state.
+  subscription identifier to the JSON of its state. In an answer, a state value of `""` removes
+  that key on the server.
+- `headers` holds only the client headers named by the server's `--headers` (default `cookie`),
+  with lower-case names, plus `REMOTE_ADDR`. An app that reads another header in `connect`
+  runs Cabby with that header listed (`--headers=cookie,x-tenant`).
 - `status` is an integer: `0` error, `1` success, `2` failure. Anything else reads as an error.
+  For a command answered with error the server applies nothing else from the answer; for
+  success and failure it applies the streams, transmissions and state, so a failure must not
+  list streams it does not want started.
 - `command` is `subscribe`, `unsubscribe` or `message` (`data` is the JSON string the client sent).
 - `transmissions` are the JSON strings to send to the client, in order.
 - `identifiers` is an opaque string the server hands back as `connection_identifiers` /
@@ -39,7 +46,8 @@ Cabby started with `--rpc_host=http://app.example/_cabby` calls:
   status in the body.
 - There is no field for a "disconnect interest" in this contract: for sessions authenticated over
   RPC the server calls `/disconnect` according to its own `--disconnect_mode` (`auto` calls it).
-  The gem always answers `/disconnect`; an app that needs no disconnect callbacks runs Cabby with
+  Settled: the gem always answers `/disconnect`, and the server's `--disconnect_mode` alone
+  decides whether it is called; an app that needs no disconnect callbacks runs Cabby with
   `--disconnect_mode=never`.
 
 ### Secrets
@@ -53,10 +61,15 @@ Cabby started with `--rpc_host=http://app.example/_cabby` calls:
 A signed stream name is `Base64(JSON(name)) + "--" + hex(HMAC-SHA256(key, Base64 part))`, the
 format of `ActiveSupport::MessageVerifier` with SHA256 and JSON.
 
+The value `none` turns a secret off, on the server and in the gem (`CABBY_HTTP_RPC_SECRET=none`
+with a secret set: no bearer is sent or expected).
+
 The endpoint compares the bearer with `ActiveSupport::SecurityUtils.secure_compare`. With a
 secret configured, a missing or wrong bearer is `401`. With no secret at all it answers only
-outside production; in production it is `401` and the boot log says why (decision to confirm:
-an open RPC endpoint lets anyone act as any user).
+outside production; in production it is `401`, with no setting to open it, and the boot log
+and each refused call say why: an open RPC endpoint lets anyone act as any user. Request bodies
+are read up to 16 MiB (the server's own bound on an answer); a larger body is `413`, a body that
+is not a JSON object is `400`.
 
 ## 2. Layout
 
@@ -66,11 +79,16 @@ lib/cabby.rb                            # Cabby.config, Cabby.configure, Cabby.s
 lib/cabby/config.rb                     # config/cabby.yml (per environment, ERB) < CABBY_* < configure block
 lib/cabby/secrets.rb                    # the two derivations above
 lib/cabby/signed_streams.rb             # sign / verify stream names
-lib/cabby/rails/engine.rb               # Railtie: config, adapter, Turbo wiring, generator
+lib/cabby/rails/railtie.rb              # Railtie: config, adapter, Turbo wiring, generator
 lib/cabby/rails/rpc.rb                  # the Rack app mounted at /_cabby (routing, auth, JSON)
-lib/cabby/rails/rpc/{connect,command,disconnect}.rb
+lib/cabby/rails/rpc/{connect,command,disconnect}.rb   # one handler per call, on rpc/handler.rb
 lib/cabby/rails/rpc/server.rb           # what a connection sees as its server (see section 3)
 lib/cabby/rails/rpc/socket.rb           # collects transmissions, carries the request env
+lib/cabby/rails/rpc/rack_env.rb         # the Rack env from env.url and env.headers, the session
+lib/cabby/rails/rpc/channel_streams.rb  # records stops of streams started in earlier calls
+lib/cabby/rails/rpc/compat.rb           # every Action Cable internal the bridge touches
+lib/cabby/rails/rpc/{metadata,log_tags}.rb
+lib/cabby/rails/serializer.rb           # the one JSON form of identifiers and state
 lib/cabby/rails/identifiers.rb          # identifiers <-> string
 lib/cabby/rails/state.rb                # cstate / istate accessors for connections and channels
 lib/cabby/broadcast/{http,postgres,redis,nats}.rb
@@ -89,31 +107,48 @@ connections and channels ask a server for:
 
 - `pubsub`: a recorder. `subscribe(stream, handler, success)` notes the stream and calls
   `success`, which is what makes a channel send its confirmation; `unsubscribe` notes a stopped
-  stream. So `stream_from`, `stream_for`, `stop_stream_from`, `stop_stream_for` and
-  `stop_all_streams` run unchanged and end up in `streams`, `stopped_streams` and `stop_streams`.
+  stream. So `stream_from` and `stream_for` run unchanged and end up in `streams`. A channel
+  built for one call does not know the streams it started in earlier calls (its `streams` hash
+  is empty), so each channel instance is extended with `stop_stream_from` and
+  `stop_all_streams` that call Action Cable's own and then note the stop for the server:
+  `stop_stream_from`, `stop_stream_for` and `stop_all_streams` end up in `stopped_streams` and
+  `stop_streams`.
 - `event_loop` and `worker_pool`: run the block or the method at once, in the calling thread.
 - `config`, `logger`, `mutex`: the app's.
 - The connection's socket collects every `transmit` (welcome, confirmations, rejections, the
-  channel's own messages) as the answer's `transmissions`.
+  channel's own messages) as the answer's `transmissions`; it takes the place of the
+  connection's `@websocket`.
 
 Per call:
 
 - **connect**: a Rack env from `env.url` and `env.headers` (cookies included, so signed and
-  encrypted cookies and the session work), `connect` is run; `reject_unauthorized_connection`
-  answers failure with the disconnect message; success answers the serialized identifiers and
-  the welcome message.
+  encrypted cookies work; app code runs inside the app's session middleware, so the session
+  works), `connect` is run; `reject_unauthorized_connection` answers failure with the
+  disconnect message; success answers the serialized identifiers and the welcome message.
 - **command**: identifiers are restored, the connection's `cstate` and the channel's `istate`
   are loaded, then `subscribe` runs `subscribed`, `unsubscribe` runs `unsubscribed`, `message`
   runs the action. The answer carries streams, transmissions and state changes.
   **A rejected subscription starts no streams**: the answer is failure with `streams: []` and
-  `stop_streams: true`, whatever the channel did before `reject`.
+  `stop_streams: true`, whatever the channel did before `reject`, and no channel state.
+  Commands run inside the connection's command callbacks and its `rescue_from` handlers, as in
+  Action Cable.
+- An unknown channel class answers failure with the rejection message, so the client hears
+  back (Action Cable only logs it). An unknown action answers failure with Action Cable's
+  "Unable to process" message.
 - **disconnect**: identifiers and states are restored, each subscription's `unsubscribed` runs,
   then the connection's `disconnect`.
 - An exception raised by app code answers status `0` with the message and is reported through
   the Rails error reporter; the HTTP status stays `200`.
 
 Identifiers are serialized as a JSON object: records as GlobalID strings, everything else as
-JSON. State lives on the server between calls, so a channel instance does not outlive a call:
+JSON. The string is deterministic: keys sorted at every level, no spaces, nil identifiers left
+out, records always as `to_global_id.to_s`, so the same identifiers give the same bytes whatever
+order they were declared or assigned in. It has to be: the server keeps the string `/connect`
+answered and matches it byte for byte, and
+`ActionCable.server.remote_connections.where(current_user: user).disconnect` (Phase 2) builds
+the string for `user` on its own (`Identifiers.encode`). Restored records are looked up when
+first read, not on every call. A string value that is a valid GlobalID of the app reads back as
+the record, in identifiers and in state alike. State lives on the server between calls, so a channel instance does not outlive a call:
 values to keep are declared (`state_attr_accessor :room_id` on a channel for `istate`, on the
 connection for `cstate`). Periodic timers (`periodically`) need a long-lived process and are
 not run; the gem warns once per channel class that declares one.
@@ -126,9 +161,12 @@ payload every adapter sends is the server's broadcast JSON: `{"stream": name, "d
 with `"meta"` when options are given. `ActionCable.server.remote_connections` disconnects go out
 as `{"command": "disconnect", "payload": {"identifier": ..., "reconnect": ...}}`.
 
-- **http** (default): `POST <broadcast_url>` (default `http://localhost:8090/_broadcast`; with a
-  key the server serves it on its main port), `Authorization: Bearer <broadcast key>`,
-  persistent connections, short open and read timeouts, one retry on a stale connection.
+- **http** (default): `POST <broadcast_url>`, `Authorization: Bearer <broadcast key>`,
+  persistent connections, short open and read timeouts, one retry on a stale connection. The
+  default `broadcast_url` follows the server: `http://localhost:8080/_broadcast` when a broadcast
+  key or an application secret is configured (the server then serves broadcasts on its main
+  port), and `http://localhost:8090/_broadcast` only when neither is set. An explicit
+  `CABBY_BROADCAST_URL` or `broadcast_url` always wins.
 - **postgres**: `INSERT INTO <prefix>broadcasts (payload) VALUES ($1)` on
   `ActiveRecord::Base.connection`, so a broadcast inside a transaction is sent only if it commits.
 - **redis**, **nats**: loaded only when the app already has the client gem; channel and subject
