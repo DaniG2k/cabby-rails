@@ -14,7 +14,7 @@ class CabbyServer
     end
 
     def skip_message
-      "no cabby binary: set CABBY_BIN to a compiled cabby (looked at #{ENV.fetch('CABBY_BIN', DEFAULT_BIN)})"
+      "no cabby binary: set CABBY_BIN to a compiled cabby (looked at #{ENV.fetch("CABBY_BIN", DEFAULT_BIN)})"
     end
 
     def free_port
@@ -41,7 +41,7 @@ class CabbyServer
       @log = Tempfile.new(["cabby", ".log"])
       @pid = Process.spawn(cabby_env, self.class.bin, *command_args, out: @log.path, err: @log.path, pgroup: true)
       self.class.running << self
-      return self if wait_until_ready
+      return self if ready_in_time?
 
       stop
     end
@@ -80,7 +80,7 @@ class CabbyServer
     ENV.keys.grep(/\A(CABBY|ANYCABLE)_|\APORT\z/).to_h { |key| [key, nil] }
   end
 
-  def wait_until_ready
+  def ready_in_time?
     deadline = monotonic + BOOT_TIMEOUT
     while monotonic < deadline
       return false if exited?
