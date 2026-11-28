@@ -11,19 +11,20 @@ module Cabby
 
       HANDLERS = { "/connect" => :Connect, "/command" => :Command, "/disconnect" => :Disconnect }.freeze
 
-      REFUSED_IN_PRODUCTION = "Cabby: no CABBY_SECRET or CABBY_HTTP_RPC_SECRET is configured, so the RPC " \
-                              "endpoint refuses every call in production. Give the app and the cabby server " \
-                              "the same secret.".freeze
+      REFUSED_WITHOUT_SECRET = "Cabby: no CABBY_SECRET or CABBY_HTTP_RPC_SECRET is configured, so the RPC " \
+                               "endpoint refuses every call outside development and test. Give the app and the " \
+                               "cabby server the same secret.".freeze
 
       class << self
         def call(env) = new(Cabby.config).call(env)
 
         def check_configuration(logger)
-          logger.error(REFUSED_IN_PRODUCTION) if refuses_everything?(Cabby.config)
+          logger.error(REFUSED_WITHOUT_SECRET) if refuses_everything?(Cabby.config)
         end
 
-        # Without a secret anyone who reaches the endpoint could act as any user.
-        def refuses_everything?(config) = config.rpc_bearer.nil? && ::Rails.env.production?
+        # Without a secret anyone who reaches the endpoint could act as any user, and a staging
+        # or preview environment is as reachable as production.
+        def refuses_everything?(config) = config.rpc_bearer.nil? && !::Rails.env.local?
       end
 
       def initialize(config)
@@ -51,9 +52,9 @@ module Cabby
       def authorized?(env)
         expected = @config.rpc_bearer
         if expected.nil?
-          return true unless ::Rails.env.production?
+          return true if ::Rails.env.local?
 
-          ::Rails.logger.error(REFUSED_IN_PRODUCTION)
+          ::Rails.logger.error(REFUSED_WITHOUT_SECRET)
           return false
         end
 

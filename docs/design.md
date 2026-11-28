@@ -66,8 +66,9 @@ with a secret set: no bearer is sent or expected).
 
 The endpoint compares the bearer with `ActiveSupport::SecurityUtils.secure_compare`. With a
 secret configured, a missing or wrong bearer is `401`. With no secret at all it answers only
-outside production; in production it is `401`, with no setting to open it, and the boot log
-and each refused call say why: an open RPC endpoint lets anyone act as any user. Request bodies
+in development and test (`Rails.env.local?`); in every other environment (production, staging,
+preview) it is `401`, with no setting to open it, and the boot log and each refused call say
+why: an open RPC endpoint lets anyone act as any user. Request bodies
 are read up to 16 MiB (the server's own bound on an answer); a larger body is `413`, a body that
 is not a JSON object is `400`.
 

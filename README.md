@@ -32,7 +32,8 @@ Cabby.configure do |c|
 end
 ```
 
-With no secret, the endpoint is open outside production and refuses every call in production.
+With no secret, the endpoint answers only in development and test; outside development and test
+it refuses every call.
 
 ## Run Cabby
 
