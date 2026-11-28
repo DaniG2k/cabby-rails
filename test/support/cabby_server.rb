@@ -39,7 +39,8 @@ class CabbyServer
     3.times do
       @port = self.class.free_port
       @log = Tempfile.new(["cabby", ".log"])
-      @pid = Process.spawn(cabby_env, self.class.bin, *command_args, out: @log.path, err: @log.path, pgroup: true)
+      @pid = Process.spawn(cabby_env, self.class.bin, *command_args, out: @log.path, err: @log.path, pgroup: true,
+                                                                     unsetenv_others: true)
       self.class.running << self
       return self if ready_in_time?
 
@@ -75,9 +76,9 @@ class CabbyServer
     ["--port=#{port}", "--host=127.0.0.1", "--ignore-config-path", "--presets=none", *@args]
   end
 
-  # The server reads CABBY_* and ANYCABLE_* variables: none from the developer's shell may leak in.
+  # The server reads settings from its environment: nothing from the developer's shell may leak in.
   def cabby_env
-    ENV.keys.grep(/\A(CABBY|ANYCABLE)_|\APORT\z/).to_h { |key| [key, nil] }
+    ENV.slice("PATH", "HOME", "TMPDIR")
   end
 
   def ready_in_time?
