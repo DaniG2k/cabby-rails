@@ -21,18 +21,12 @@ module Cabby
         RemoteConnection.new(server, identifiers)
       end
 
+      # Action Cable's own checks apply: every declared identifier must be given (nil
+      # explicitly), as a string the server has no session for would disconnect nobody.
       class RemoteConnection < ::ActionCable::RemoteConnections::RemoteConnection
         def disconnect(reconnect: true)
           values = identifiers.to_h { |name| [name, instance_variable_get(:"@#{name}")] }
           ::Cabby.disconnect(Identifiers.encode(values), reconnect: reconnect)
-        end
-
-        private
-
-        # /connect leaves nil identifiers out of the string, so an identifier left out here is
-        # nil; one the connection does not declare is a mistake.
-        def valid_identifiers?(ids)
-          (ids.keys.map(&:to_sym) - identifiers.to_a).empty?
         end
       end
     end

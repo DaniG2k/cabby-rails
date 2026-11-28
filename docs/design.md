@@ -195,11 +195,13 @@ Cable, so it goes as it is); `subscribe` only confirms and `unsubscribe` and `sh
 nothing, since the server holds the subscriptions. With the adapter set, the app's Action Cable
 server is given a `remote_connections` of the gem's (an extension of that one server object):
 `where(...).disconnect(reconnect:)` sends the disconnect command with `Identifiers.encode` of
-the given identifiers, the string `/connect` answered. An identifier left out of `where` counts
-as nil (as `/connect` leaves nil identifiers out); one the connection does not declare raises
-Action Cable's `InvalidIdentifiersError`. This subclasses Action Cable's `RemoteConnections` and
-`RemoteConnection`, overrides the private `valid_identifiers?`, and reads the identifiers from
-the instance variables Action Cable sets; all of it is the same in Rails 7.2, 8.0 and 8.1.
+the given identifiers, the string `/connect` answered. As in Action Cable, `where` needs every
+identifier the connection declares, `nil` given explicitly (`where(current_user: user, tenant:
+nil)`), and raises Action Cable's `InvalidIdentifiersError` otherwise (in Rails 7.2 to 8.1 it
+carries no message): a partial set would encode a string the server has no session for, and
+the disconnect would silently do nothing. This subclasses Action Cable's `RemoteConnections`
+and `RemoteConnection`, overriding only `disconnect`, and reads the identifiers from the
+instance variables Action Cable sets; all of it is the same in Rails 7.2, 8.0 and 8.1.
 
 **Broadcasters** (`broadcast_adapter`, named as the server's `--broadcast_adapter` values, so a
 shared `CABBY_BROADCAST_ADAPTER` list means the same on both sides; the gem uses the first

@@ -54,7 +54,8 @@ production:
 ```
 
 `ActionCable.server.broadcast`, `broadcast_to` and
-`ActionCable.server.remote_connections.where(current_user: user).disconnect` then reach Cabby.
+`ActionCable.server.remote_connections.where(current_user: user).disconnect` then reach Cabby
+(`where` takes every identifier the connection declares, `nil` included, as in Action Cable).
 From anywhere in the app:
 
 ```ruby
