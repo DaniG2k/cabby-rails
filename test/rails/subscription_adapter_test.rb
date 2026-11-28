@@ -14,7 +14,9 @@ class SubscriptionAdapterTest < ActionDispatch::IntegrationTest
   teardown { Cabby.config = @previous }
 
   test "the app's pubsub is the Cabby adapter" do
-    assert_instance_of ActionCable::SubscriptionAdapter::Cabby, ActionCable.server.pubsub
+    pubsub = ActionCable.server.pubsub
+
+    assert_instance_of ActionCable::SubscriptionAdapter::Cabby, pubsub
   end
 
   test "ActionCable.server.broadcast reaches the server" do

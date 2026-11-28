@@ -6,6 +6,7 @@ require "cabby/rails/serializer"
 require "cabby/rails/identifiers"
 require "cabby/rails/state"
 require "cabby/rails/rpc"
+require "cabby/rails/remote_connections"
 require "cabby/rails/railtie"
 
 module Cabby
