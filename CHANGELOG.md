@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (Unreleased)
+## 0.1.0 (2026-11-28)
 
 The first release: a Rails app runs on Cabby with its own connections and channels.
 
