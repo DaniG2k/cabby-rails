@@ -1,17 +1,56 @@
 require "cabby/rails/version"
+require "cabby/errors"
 require "cabby/secrets"
 require "cabby/config"
+require "cabby/broadcast"
 
 module Cabby
-  class << self
-    attr_writer :config
+  BROADCASTER_LOCK = Mutex.new
 
+  class << self
     def config
       @config ||= Config.new
     end
 
+    # A new config gets a new broadcaster, built from it when first used.
+    def config=(config)
+      previous = @broadcaster
+      @broadcaster = nil
+      @config = config
+      previous.shutdown if previous.respond_to?(:shutdown)
+    end
+
     def configure
       yield config
+    end
+
+    def broadcaster
+      @broadcaster || BROADCASTER_LOCK.synchronize { @broadcaster ||= Broadcast.build(config) }
+    end
+
+    attr_writer :broadcaster
+
+    # Sends `data` to everyone subscribed to `stream`. Options go into the message's meta:
+    # `exclude_socket:` (a session id, such as `Cabby::Rails.current_sid`) skips that client,
+    # `transient: true` keeps the message out of the stream's history.
+    def broadcast(stream, data, **)
+      broadcaster.broadcast(JSON.generate(Broadcast.message(stream, data, **)))
+    end
+
+    # Several messages in one request: each a Hash with :stream, :data and the options above.
+    def broadcast_batch(messages)
+      return if messages.empty?
+
+      batch = messages.map do |m|
+        m = m.to_h.symbolize_keys
+        Broadcast.message(m.delete(:stream), m.delete(:data), **m)
+      end
+      broadcaster.broadcast(JSON.generate(batch))
+    end
+
+    # Closes the connections whose identifiers string (as /connect answered it) is `identifier`.
+    def disconnect(identifier, reconnect: true)
+      broadcaster.broadcast(JSON.generate(Broadcast.disconnect_command(identifier, reconnect: reconnect)))
     end
   end
 end

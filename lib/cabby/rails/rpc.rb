@@ -87,7 +87,7 @@ module Cabby
       def within_app(sid, &block)
         app = ::Rails.application
         wrapper = app.config.reloading_enabled? ? app.reloader : app.executor
-        wrapper.wrap { LogTags.with(sid ? ["sid=#{sid}"] : [], &block) }
+        wrapper.wrap { Cabby::Rails.with_sid(sid) { LogTags.with(sid ? ["sid=#{sid}"] : [], &block) } }
       end
 
       def plain(status, text, headers = {})
