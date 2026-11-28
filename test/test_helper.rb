@@ -50,7 +50,7 @@ end
 module RpcHelpers
   STATUS = { error: 0, success: 1, failure: 2 }.freeze
 
-  def rpc(path, payload = {}, headers: {})
+  def rpc(path, payload = {}, headers = {})
     post "/_cabby/#{path}", params: payload.to_json, headers: { "CONTENT_TYPE" => "application/json" }.merge(headers)
     assert_equal 200, response.status, response.body
     JSON.parse(response.body)

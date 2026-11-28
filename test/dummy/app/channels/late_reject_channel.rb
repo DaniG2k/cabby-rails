@@ -2,7 +2,7 @@
 class LateRejectChannel < ApplicationCable::Channel
   def subscribed
     stream_from "secret_#{params[:room]}"
-    transmit(note: "before reject")
+    transmit({ note: "before reject" })
     reject
   end
 

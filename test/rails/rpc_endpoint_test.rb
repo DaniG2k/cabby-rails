@@ -163,14 +163,20 @@ class RpcEndpointTest < ActiveSupport::TestCase
 
   test "with reloading enabled each call runs inside the reloader" do
     config = Rails.application.config
-    previous = config.enable_reloading
+    reloader = Rails.application.reloader
+    previous = [config.enable_reloading, reloader.check]
+    checks = 0
     config.enable_reloading = true
+    reloader.check = lambda do
+      checks += 1
+      false
+    end
 
     rack_post("/connect", ANONYMOUS)
 
-    assert Events.wait_for(:connect)[:reloader]
+    assert_equal 1, checks, "the reloader checked for changed code before the call"
   ensure
-    config.enable_reloading = previous
+    config.enable_reloading, reloader.check = previous
   end
 
   test "calls run concurrently without sharing state" do

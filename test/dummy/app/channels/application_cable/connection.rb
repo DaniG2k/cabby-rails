@@ -7,7 +7,6 @@ module ApplicationCable
 
     def connect
       Events.record(:connect, executor: Rails.application.executor.active?,
-                              reloader: Rails.application.reloader.active?,
                               url: request.url, ip: request.remote_ip)
       reject_unauthorized_connection if request.params[:reject]
       raise "connect failed" if request.params[:raise]

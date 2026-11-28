@@ -4,7 +4,7 @@ class ChatChannel < ApplicationCable::Channel
   def subscribed
     self.room = params[:room]
     stream_from "chat_#{room}"
-    transmit(greeting: "hello #{current_user&.name}") if params[:greet]
+    transmit({ greeting: "hello #{current_user&.name}" }) if params[:greet]
   end
 
   def unsubscribed
@@ -13,7 +13,7 @@ class ChatChannel < ApplicationCable::Channel
   end
 
   def speak(data)
-    transmit(text: data["text"], room: room, user: current_user&.name)
+    transmit({ text: data["text"], room: room, user: current_user&.name })
   end
 
   def follow(data)
@@ -36,7 +36,7 @@ class ChatChannel < ApplicationCable::Channel
   end
 
   def recall
-    transmit(room: room, member: member&.name, settings: settings, locale: connection.locale)
+    transmit({ room: room, member: member&.name, settings: settings, locale: connection.locale })
   end
 
   def touch_settings
