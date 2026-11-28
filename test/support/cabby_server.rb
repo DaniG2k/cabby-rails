@@ -4,7 +4,7 @@ require "tempfile"
 
 # Starts a real cabby binary on free ports for one test and stops it in every exit path.
 class CabbyServer
-  DEFAULT_BIN = File.expand_path("../../../cabby-0.4.0/target/debug/cabby", __dir__)
+  DEFAULT_BIN = File.expand_path("../../../cabby-bin/cabby-0.5.3", __dir__)
   BOOT_TIMEOUT = 15
 
   class << self
