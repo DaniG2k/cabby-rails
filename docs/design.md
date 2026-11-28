@@ -258,7 +258,7 @@ the variables are the server's where the server has one (`CABBY_STREAMS_SECRET`,
 `action_cable_meta_tag` and Turbo point at the server.
 
 **Signed streams** (checked against `cabby-core/src/streams.rs`, `cli/options.rs` and
-`cli/runner.rs`). The server routes the channel `$pubsub` (`--streams` `pubsub_channel`) to its
+`cli/runner.rs`). The server routes the channel `$pubsub` (its `streams.pubsub_channel` setting) to its
 own streams controller: an identifier `{"channel": "$pubsub", "signed_stream_name": s}` is
 confirmed by the server alone, with no RPC call, when `s` verifies; `{"stream_name": n}` only
 with `--public_streams`. The key is `--streams_secret`, else the application secret; with
