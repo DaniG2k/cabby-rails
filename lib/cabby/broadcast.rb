@@ -48,3 +48,6 @@ module Cabby
     end
   end
 end
+
+# The default broadcaster needs nothing beyond the standard library.
+require "cabby/broadcast/http"
