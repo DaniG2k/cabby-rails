@@ -1,0 +1,16 @@
+source "https://rubygems.org"
+
+gemspec path: ".."
+
+gem "actioncable", "~> 8.0.0"
+gem "activesupport", "~> 8.0.0"
+gem "railties", "~> 8.0.0"
+
+gem "minitest", ">= 5.20"
+gem "puma", ">= 6"
+gem "rake", ">= 13"
+gem "rubocop", ">= 1.60", require: false
+gem "websocket-driver", ">= 0.7"
+
+# Active Support before 8.1 passes JSON.generate an option json 3 (Ruby 4.0's) no longer takes.
+gem "json", "< 3"
