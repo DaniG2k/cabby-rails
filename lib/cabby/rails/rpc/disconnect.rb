@@ -15,6 +15,9 @@ module Cabby
           capture(errors) { connection.disconnect if connection.respond_to?(:disconnect) }
 
           errors.empty? ? { status: SUCCESS, error_msg: "" } : { status: ERROR, error_msg: errors.first.message }
+        rescue StandardError => e
+          report(e)
+          { status: ERROR, error_msg: e.message }
         end
 
         # One callback failing must not keep the others from running.

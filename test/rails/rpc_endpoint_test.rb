@@ -182,11 +182,7 @@ class RpcEndpointTest < ActiveSupport::TestCase
   test "a connection class that cannot be built answers error, not a server error" do
     config = ActionCable.server.config
     previous = config.connection_class
-    broken = Class.new(ApplicationCable::Connection) do
-      def initialize(*)
-        raise "cannot build"
-      end
-    end
+    broken = Class.new(ApplicationCable::Connection) { define_method(:initialize) { |*| raise "cannot build" } }
     config.connection_class = -> { broken }
 
     %w[/connect /command /disconnect].each do |path|
