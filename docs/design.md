@@ -132,14 +132,18 @@ Per call:
   **A rejected subscription starts no streams**: the answer is failure with `streams: []` and
   `stop_streams: true`, whatever the channel did before `reject`, and no channel state.
   Commands run inside the connection's command callbacks and its `rescue_from` handlers, as in
-  Action Cable.
+  Action Cable. An exception a connection's `rescue_from` handled completes the command, so
+  what the handler transmitted reaches the client: a `message` answers success with the
+  transmissions, streams and state so far; a `subscribe` answers failure with the
+  transmissions, `streams: []` and `stop_streams: true` (the subscription was not confirmed);
+  an `unsubscribe` answers success.
 - An unknown channel class answers failure with the rejection message, so the client hears
   back (Action Cable only logs it). An unknown action answers failure with Action Cable's
   "Unable to process" message.
 - **disconnect**: identifiers and states are restored, each subscription's `unsubscribed` runs,
   then the connection's `disconnect`.
-- An exception raised by app code answers status `0` with the message and is reported through
-  the Rails error reporter; the HTTP status stays `200`.
+- An exception raised by app code that no handler dealt with answers status `0` with the
+  message and is reported through the Rails error reporter; the HTTP status stays `200`.
 
 Identifiers and state share one JSON form: a record is the one-key object
 `{"_cabby_gid": "gid://app/Model/1"}` (always `to_global_id.to_s`), everything else is plain

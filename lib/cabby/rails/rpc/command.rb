@@ -28,19 +28,22 @@ module Cabby
           return unknown_channel unless channel
 
           warn_about_periodic_timers(channel.class)
-          failed = run { channel.subscribe_to_channel }
-          return error(failed.message) if failed
+          outcome = run { channel.subscribe_to_channel }
+          return error(outcome.message) if outcome.is_a?(Exception)
 
-          # A rejected subscription starts no streams, whatever the channel did before `reject`.
-          return answer(FAILURE, streams: [], stopped_streams: [], stop_streams: true) if Compat.rejected?(channel)
+          # A rejected subscription starts no streams, whatever the channel did before `reject`;
+          # neither does one whose `subscribed` raised, even when a handler dealt with it.
+          if outcome == :handled || Compat.rejected?(channel)
+            return answer(FAILURE, streams: [], stopped_streams: [], stop_streams: true)
+          end
 
           answer(SUCCESS, channel: channel)
         end
 
         def unsubscribe
           channel = build_channel(@identifier, @istate)
-          failed = channel && run { channel.unsubscribe_from_channel }
-          return error(failed.message) if failed
+          outcome = channel && run { channel.unsubscribe_from_channel }
+          return error(outcome.message) if outcome.is_a?(Exception)
 
           answer(SUCCESS, stop_streams: true)
         end
@@ -55,19 +58,22 @@ module Cabby
           action = (data["action"].presence || "receive").to_s
           return unknown_action(channel, action) unless channel.class.action_methods.include?(action)
 
-          failed = run { channel.perform_action(data) }
-          failed ? error(failed.message) : answer(SUCCESS, channel: channel)
+          outcome = run { channel.perform_action(data) }
+          outcome.is_a?(Exception) ? error(outcome.message) : answer(SUCCESS, channel: channel)
         rescue JSON::ParserError
           error("message data must be a JSON object")
         end
 
         # Runs app code as Action Cable runs a command: inside the connection's command
-        # callbacks, with its rescue_from handlers. Returns the exception, if any.
+        # callbacks, with its rescue_from handlers. Returns nil when the code ran, :handled when
+        # a handler dealt with what it raised (the command is complete), or the exception.
         def run(&)
           connection.run_callbacks(:command, &)
           nil
         rescue StandardError => e
-          report(e) unless connection.rescue_with_handler(e)
+          return :handled if connection.rescue_with_handler(e)
+
+          report(e)
           e
         end
 
