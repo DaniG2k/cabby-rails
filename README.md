@@ -40,7 +40,9 @@ With no secret, the endpoint is open outside production and refuses every call i
 cabby --secret=$CABBY_SECRET --rpc_host=http://localhost:3000/_cabby
 ```
 
-Clients connect to `ws://localhost:8080/cable` with the usual Action Cable client.
+Clients connect to `ws://localhost:8080/cable` with the usual Action Cable client. Cabby
+forwards the `Cookie` header by default; list any other header `connect` reads:
+`--headers=cookie,x-tenant`.
 
 ## Channels
 
@@ -59,6 +61,16 @@ end
 ```
 
 `periodically` timers are not run.
+
+## Development
+
+```sh
+bundle exec rake                                    # tests, then RuboCop
+BUNDLE_GEMFILE=gemfiles/rails_7_2.gemfile bundle exec rake
+```
+
+The end-to-end tests run a real `cabby` binary: set `CABBY_BIN` to its path (they are skipped
+without one).
 
 ## License
 
