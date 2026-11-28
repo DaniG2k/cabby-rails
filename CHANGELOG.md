@@ -1,17 +1,27 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (Unreleased)
 
-- The HTTP RPC endpoint, `mount Cabby::Rails::RPC => "/_cabby"`: Cabby calls it to run the app's
+The first release: a Rails app runs on Cabby with its own connections and channels.
+
+- The RPC endpoint, `mount Cabby::Rails::RPC => "/_cabby"`: Cabby calls it to run the app's
   `ApplicationCable::Connection` and channels (connect, subscribe, perform, unsubscribe,
-  disconnect).
-- `Cabby.configure` with `secret` and `http_rpc_secret` (`CABBY_SECRET`, `CABBY_HTTP_RPC_SECRET`);
-  the RPC bearer is derived from the secret the way the server derives it.
-- `state_attr_accessor` on connections and channels, kept by the server between calls.
+  disconnect), inside the Rails executor, with cookies, the session, headers and params.
+- Authentication with the secret shared with the server; without one, the endpoint answers only
+  in development and test.
 - A rejected subscription starts no streams.
-- `adapter: cabby` for Action Cable: `ActionCable.server.broadcast`, `broadcast_to` and
-  `remote_connections.where(...).disconnect` reach the server.
+- `state_attr_accessor` on connections and channels, kept by the server between calls; records
+  as tagged GlobalIDs, strings always strings.
+- Deterministic identifiers, so remote disconnects match the connection.
+- `adapter: cabby` for Action Cable: `ActionCable.server.broadcast`, `broadcast_to`, Turbo's
+  broadcasts and `remote_connections.where(...).disconnect` reach the server.
 - `Cabby.broadcast`, `Cabby.broadcast_batch` and `Cabby.disconnect`, with `exclude_socket:` and
   `Cabby::Rails.current_sid`.
-- Broadcasters: HTTP (default), PostgreSQL (delivered only on commit), Redis streams, Redis
-  pub/sub and NATS, configured with the server's own variables and defaults.
+- Broadcasters: HTTP (default), PostgreSQL (sent only if the transaction commits), Redis
+  streams, Redis pub/sub and NATS.
+- `config/cabby.yml` per environment, under `CABBY_*` variables and `Cabby.configure`, with the
+  server's own variable names and defaults; `url` for the browsers' WebSocket URL.
+- Signed streams: `Cabby.sign_stream`, `Cabby.verify_stream` and `cabby_signed_stream_name`.
+- Turbo: works with no setup; with a secret, Turbo gets the key the server's `--turbo_streams`
+  verifies with.
+- `bin/rails g cabby:setup`.

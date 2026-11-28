@@ -1,8 +1,10 @@
 # cabby-rails
 
 The Rails integration for [Cabby](https://cabbyhq.com), the real-time server. Cabby holds the
-WebSocket connections and calls your app over HTTP to run your own
-`ApplicationCable::Connection` and channels. Pure Ruby, no extra services.
+WebSocket connections; your app keeps its own `ApplicationCable::Connection` and channels, and
+Cabby calls it over HTTP to run them. Pure Ruby, no native extensions.
+
+Requirements: Ruby 3.2+, Rails 7.2 or 8.x, a `cabby` server.
 
 ## Install
 
@@ -11,75 +13,133 @@ WebSocket connections and calls your app over HTTP to run your own
 gem "cabby-rails"
 ```
 
-## Mount the endpoint
+```sh
+bundle install
+bin/rails g cabby:setup
+```
+
+The generator writes `config/cabby.yml`, sets `adapter: cabby` in `config/cable.yml` for
+development and production (test is left alone), mounts the endpoint in `config/routes.rb`, and
+prints the `cabby` command to run. Running it again changes nothing.
 
 ```ruby
-# config/routes.rb
+# config/routes.rb (what the generator adds)
 mount Cabby::Rails::RPC => "/_cabby"
 ```
 
-Set the same secret for the app and the server:
+## How it works
 
-```sh
-export CABBY_SECRET=$(bin/rails secret)
-```
-
-Or in an initializer:
-
-```ruby
-Cabby.configure do |c|
-  c.secret = Rails.application.credentials.cabby_secret
-end
-```
-
-With no secret, the endpoint answers only in development and test; outside development and test
-it refuses every call.
+1. Browsers connect to Cabby (`ws://localhost:8080/cable`) with the usual Action Cable client.
+2. Cabby calls `POST /_cabby/connect`, `/command` and `/disconnect` on the app.
+3. Each call builds your real connection and channel, runs your code, and answers with the
+   identifiers, streams and messages; Cabby keeps the subscriptions.
+4. Broadcasts from the app (`ActionCable.server.broadcast`, `broadcast_to`, Turbo) go to Cabby
+   through `adapter: cabby`.
+5. App and server share one secret: it authenticates the calls both ways.
 
 ## Run Cabby
 
 ```sh
-cabby --secret=$CABBY_SECRET --rpc_host=http://localhost:3000/_cabby
+export CABBY_SECRET=$(bin/rails secret)        # or the credentials, see config/cabby.yml
+cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET
 ```
 
-Clients connect to `ws://localhost:8080/cable` with the usual Action Cable client. Cabby
-forwards the `Cookie` header by default; list any other header `connect` reads:
-`--headers=cookie,x-tenant`.
+Add `--turbo_streams` when the app uses Turbo (see below). Cabby forwards the `Cookie` header to
+`connect`; list any other header it reads: `--headers=cookie,x-tenant`.
+
+Without a secret the endpoint answers only in development and test; outside development and
+test it refuses every call (and says so in the log).
+
+## Configuration
+
+`config/cabby.yml` (per environment, ERB, a `default` block with an alias works), then `CABBY_*`
+variables, then `Cabby.configure { |c| ... }` in an initializer, each over the one before. A key
+the gem does not know in `config/cabby.yml` is an error. Where the server reads the same
+variable, so does the gem, with the server's default.
+
+| Setting | Variable | Default |
+|---|---|---|
+| `secret` | `CABBY_SECRET` | none |
+| `http_rpc_secret` | `CABBY_HTTP_RPC_SECRET` | derived from `secret` |
+| `url` | `CABBY_URL` | none (browsers' WebSocket URL; given to Action Cable when the app sets none) |
+| `broadcast_adapter` | `CABBY_BROADCAST_ADAPTER` | `http` |
+| `broadcast_url` | `CABBY_BROADCAST_URL` | `http://localhost:8080/_broadcast` with a secret or key, else `http://localhost:8090/_broadcast` |
+| `broadcast_key` | `CABBY_BROADCAST_KEY` | derived from `secret` |
+| `broadcast_open_timeout` | `CABBY_BROADCAST_OPEN_TIMEOUT` | `2` (seconds) |
+| `broadcast_read_timeout` | `CABBY_BROADCAST_READ_TIMEOUT` | `5` (seconds) |
+| `postgres_schema` | `CABBY_POSTGRES_SCHEMA` | `public` |
+| `postgres_table_prefix` | `CABBY_POSTGRES_TABLE_PREFIX` | `cabby_` |
+| `redis_url` | `CABBY_REDIS_URL`, `REDIS_URL` | `redis://localhost:6379` |
+| `redisx_stream` | `CABBY_REDISX_STREAM` | the server's |
+| `redis_channel` | `CABBY_REDIS_CHANNEL` | the server's |
+| `nats_servers` | `CABBY_NATS_SERVERS` | `nats://127.0.0.1:4222` |
+| `nats_channel` | `CABBY_NATS_CHANNEL` | the server's |
+| `streams_secret` | `CABBY_STREAMS_SECRET` | `secret` |
+| `turbo_streams_secret` | `CABBY_TURBO_STREAMS_SECRET` | `streams_secret`, then `secret` |
+| `turbo_streams` | `CABBY_TURBO_STREAMS` | `true` (give Turbo the server's key) |
+| `rpc_max_body_size` | `CABBY_RPC_MAX_BODY_SIZE` | 16 MiB |
+
+A secret set to `none` counts as unset, as on the server.
 
 ## Broadcasting
 
-```yaml
-# config/cable.yml
-production:
-  adapter: cabby
-```
-
-`ActionCable.server.broadcast`, `broadcast_to` and
-`ActionCable.server.remote_connections.where(current_user: user).disconnect` then reach Cabby
-(`where` takes every identifier the connection declares, `nil` included, as in Action Cable).
-From anywhere in the app:
+With `adapter: cabby`, `ActionCable.server.broadcast`, `broadcast_to`, Turbo's broadcasts and
+`ActionCable.server.remote_connections.where(...).disconnect` reach Cabby. `where` takes every
+identifier the connection declares, `nil` included, as in Action Cable. From anywhere:
 
 ```ruby
 Cabby.broadcast("chat_#{room.id}", { text: "hi" })
 Cabby.broadcast("chat_#{room.id}", { text: "hi" }, exclude_socket: Cabby::Rails.current_sid) # not the sender
+Cabby.broadcast_batch([{ stream: "a", data: { n: 1 } }, { stream: "b", data: "two" }])
 ```
 
-| `CABBY_BROADCAST_ADAPTER` | Run Cabby with | Needs |
+`Cabby::Rails.current_sid` is the session id of the RPC call being handled (nil outside one).
+
+| `broadcast_adapter` | Run Cabby with | The app needs |
 |---|---|---|
-| `http` (default) | `--broadcast_adapter=http` | nothing |
-| `postgres` | `--broadcast_adapter=postgres --postgres_url=...` | Active Record on PostgreSQL; delivered only if the transaction commits |
+| `http` | `--broadcast_adapter=http` (default) | nothing |
+| `postgres` | `--broadcast_adapter=postgres --postgres_url=...` | Active Record on PostgreSQL; a broadcast in a transaction is sent only if it commits |
 | `redisx` | `--broadcast_adapter=redisx` | `redis-client` or `redis` |
-| `redis` | `--broadcast_adapter=redis` | `redis-client` or `redis` |
+| `redis` | `--broadcast_adapter=redis` (live only, no history) | `redis-client` or `redis` |
 | `nats` | `--broadcast_adapter=nats` | `nats-pure` |
 
-The app reads the same variables as the server (`CABBY_BROADCAST_KEY`, `CABBY_REDIS_URL`,
-`CABBY_NATS_SERVERS`, `CABBY_POSTGRES_SCHEMA`, ...), with the server's defaults.
-`CABBY_BROADCAST_URL` defaults to `http://localhost:8080/_broadcast` when a secret or broadcast
-key is set, `http://localhost:8090/_broadcast` otherwise.
+A refused or failed broadcast raises `Cabby::BroadcastError` (`#status` holds the HTTP status).
 
-## Channels
+## Signed streams
 
-Channels and connections run unchanged. A channel instance lives for one call, so values to keep
-between calls are declared:
+Cabby subscribes a client to a signed stream name on its own, with no call to the app:
+
+```ruby
+Cabby.sign_stream("room-#{room.id}")    # needs streams_secret or secret
+Cabby.verify_stream(signed)             # the name, or nil
+```
+
+```erb
+<%= cabby_signed_stream_name("room-#{room.id}") %>
+```
+
+The client subscribes with `{ channel: "$pubsub", signed_stream_name: "..." }`, and
+`Cabby.broadcast("room-#{room.id}", ...)` reaches it.
+
+## Turbo
+
+`turbo_stream_from` and `Turbo::StreamsChannel.broadcast_*_to` (and `broadcasts_to` in models)
+work with no setup: subscriptions go through your app's `Turbo::StreamsChannel`, broadcasts
+through the adapter.
+
+With a secret configured, the gem gives Turbo the key the server's `--turbo_streams` verifies
+with (`turbo_streams_secret`, else `streams_secret`, else `secret`, as the server falls back).
+Run Cabby with `--turbo_streams` and it confirms Turbo subscriptions itself, without calling the
+app. Set `turbo_streams: false` to leave Turbo's key alone. A key the app sets itself
+(`config.turbo.signed_stream_verifier_key`) is kept; then give Cabby that key with
+`--turbo_streams_secret`, or run it without `--turbo_streams`: if the app sets
+`Turbo.signed_stream_verifier_key` after boot, the server's key no longer matches and Cabby
+rejects those subscriptions.
+
+## Channels and state
+
+Channels and connections run unchanged. A channel instance lives for one call, so values to
+keep between calls are declared; Cabby holds them:
 
 ```ruby
 class ChatChannel < ApplicationCable::Channel
@@ -89,20 +149,40 @@ class ChatChannel < ApplicationCable::Channel
     self.room = Room.find(params[:id])
     stream_for room
   end
+
+  def speak(data)
+    room.messages.create!(text: data["text"])
+  end
 end
 ```
 
-`periodically` timers are not run.
+`state_attr_accessor` works on connections too. Values are JSON; records are stored as GlobalIDs
+and loaded when read; a string always reads back as a string.
+
+What does not run in this model: `periodically` timers (a channel lasts one call; the gem logs a
+warning once per channel class). Use a job instead.
+
+## Deploying
+
+Run two processes: the app, and `cabby` next to it.
+
+- Same `CABBY_SECRET` for both.
+- `cabby --rpc_host=http://<app, internal address>/_cabby --secret=$CABBY_SECRET`, plus
+  `--turbo_streams` with Turbo and the `--broadcast_adapter` you use.
+- `CABBY_URL=wss://<the public address of cabby>/cable` in the app, so pages point at Cabby.
+- Cabby's health check is `GET /health`.
 
 ## Development
 
 ```sh
-bundle exec rake                                    # tests, then RuboCop
-BUNDLE_GEMFILE=gemfiles/rails_7_2.gemfile bundle exec rake
+bundle exec rake                                              # tests, then RuboCop
+BUNDLE_GEMFILE=gemfiles/rails_7_2.gemfile bundle exec rake    # also rails_8_0
 ```
 
-The end-to-end tests run a real `cabby` binary: set `CABBY_BIN` to its path (they are skipped
-without one).
+The end-to-end tests run a real `cabby` binary: set `CABBY_BIN` (they are skipped without one).
+The broadcaster tests start their own `redis-server` (`REDIS_SERVER_BIN`) and `nats-server`
+(`NATS_SERVER_BIN`) on free ports, and use a `cabby_rails_test` database on the local
+PostgreSQL (`CABBY_TEST_PGHOST`, `CABBY_TEST_PGPORT`); each is skipped when missing.
 
 ## License
 

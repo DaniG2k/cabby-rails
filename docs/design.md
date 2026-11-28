@@ -76,11 +76,13 @@ is not a JSON object is `400`.
 
 ```
 lib/cabby-rails.rb                      # entry point
-lib/cabby.rb                            # Cabby.config, Cabby.configure, Cabby.sign_stream, Cabby.broadcast
+lib/cabby.rb                            # Cabby.config, Cabby.configure, Cabby.broadcast, Cabby.disconnect
 lib/cabby/config.rb                     # config/cabby.yml (per environment, ERB) < CABBY_* < configure block
 lib/cabby/secrets.rb                    # the two derivations above
-lib/cabby/signed_streams.rb             # sign / verify stream names
-lib/cabby/rails/railtie.rb              # Railtie: config, adapter, Turbo wiring, generator
+lib/cabby/signed_streams.rb             # Cabby.sign_stream, Cabby.verify_stream
+lib/cabby/rails/railtie.rb              # Railtie: the config file, state accessors, the helper, wiring
+lib/cabby/rails/wiring.rb               # the Action Cable URL and Turbo's verifier key
+lib/cabby/rails/helper.rb               # cabby_signed_stream_name
 lib/cabby/rails/rpc.rb                  # the Rack app mounted at /_cabby (routing, auth, JSON)
 lib/cabby/rails/rpc/{connect,command,disconnect}.rb   # one handler per call, on rpc/handler.rb
 lib/cabby/rails/rpc/server.rb           # what a connection sees as its server (see section 3)
@@ -97,9 +99,9 @@ lib/cabby/broadcast/{http,postgres,redisx,redis,nats,redis_connection}.rb
 lib/cabby/errors.rb                     # Cabby::ConfigurationError, Cabby::BroadcastError
 lib/cabby/rails/remote_connections.rb   # remote_connections.where(...).disconnect
 lib/action_cable/subscription_adapter/cabby.rb
-lib/cabby/rails/turbo.rb
-lib/generators/cabby/setup/setup_generator.rb (+ templates)
-test/ (unit), test/dummy (a Rails app), test/integration (a real cabby binary)
+lib/generators/cabby/setup/setup_generator.rb (+ templates/cabby.yml, templates/cable.yml)
+test/cabby, test/rails (unit and through the dummy app), test/dummy (a Rails app),
+test/generators, test/integration (a real cabby binary), test/support
 ```
 
 ## 3. Bridging to ApplicationCable::Connection and ApplicationCable::Channel
@@ -241,23 +243,66 @@ entry):
   gem is the app's (redis-client, or redis; nats-pure for NATS) and is loaded only for the
   broadcaster in use; a missing one is a `Cabby::ConfigurationError` naming the gem to add.
 
-## 5. Configuration, Turbo, generator
+## 5. Configuration, signed streams, Turbo, generator
 
-- `config/cabby.yml` (per environment), then `CABBY_SECRET`, `CABBY_BROADCAST_KEY`,
-  `CABBY_BROADCAST_URL`, `CABBY_HTTP_RPC_SECRET`, `CABBY_URL`, then `Cabby.configure { |c| ... }`.
-- `Cabby.sign_stream(name)` and the matching verifier.
-- Turbo: `turbo_stream_from` and `broadcast_*_to` work through the adapter with no setup. With
-  `turbo_streams_secret` (or the application secret) set, the gem gives Turbo the same verifier
-  key as the server's `--turbo_streams`, so the server can check a signed stream name itself
-  without an RPC call.
-- `bin/rails g cabby:setup` writes `config/cabby.yml`, sets `adapter: cabby` in
-  `config/cable.yml`, mounts `/_cabby` in `config/routes.rb`, and prints the `cabby` command
-  that matches.
+**Configuration.** `config/cabby.yml` holds a section per environment (ERB evaluated, aliases
+allowed, a `shared` section merged in, as `config_for` does), read by the Railtie before the
+app's initializers. Then `CABBY_*` variables, then `Cabby.configure`, each over the one before;
+a blank variable counts as unset so the file below it applies (except the table prefix, where
+an empty value means no prefix). A key the gem does not know raises `Cabby::ConfigurationError`
+naming it and the known ones. Every setting, its variable and its default are in the README;
+the variables are the server's where the server has one (`CABBY_STREAMS_SECRET`,
+`CABBY_TURBO_STREAMS_SECRET`, `CABBY_TURBO_STREAMS`, `CABBY_REDIS_URL`, ...). `url`
+(`CABBY_URL`) is the browsers' WebSocket URL: with `adapter: cabby` and no
+`config.action_cable.url` of the app's, the Railtie sets it on Action Cable's server config, so
+`action_cable_meta_tag` and Turbo point at the server.
+
+**Signed streams** (checked against `cabby-core/src/streams.rs`, `cli/options.rs` and
+`cli/runner.rs`). The server routes the channel `$pubsub` (`--streams` `pubsub_channel`) to its
+own streams controller: an identifier `{"channel": "$pubsub", "signed_stream_name": s}` is
+confirmed by the server alone, with no RPC call, when `s` verifies; `{"stream_name": n}` only
+with `--public_streams`. The key is `--streams_secret`, else the application secret; with
+neither, signed streams are rejected. A signed name is `Base64(JSON(name)) + "--" +
+hex(HMAC-SHA256(key, Base64 part))`, and it must decode to a JSON string. `Cabby.sign_stream`
+uses `streams_secret`, else `secret`, and raises `ConfigurationError` without either;
+`Cabby.verify_stream` returns the name or nil; `cabby_signed_stream_name` is the view helper.
+The output equals `ActiveSupport::MessageVerifier.new(key, digest: "SHA256", serializer:
+JSON).generate(name)`.
+
+**Turbo.** With no setup, `turbo_stream_from` subscriptions go through RPC to the app's
+`Turbo::StreamsChannel`, which verifies the name with Turbo's key and streams from it; broadcasts
+go through the adapter. With `--turbo_streams`, the server routes `Turbo::StreamsChannel` to its
+own controller, verifying with `--turbo_streams_secret`, else the streams key (`--streams_secret`,
+else the application secret); the route exists only when that key is not empty. The gem matches
+that order (`turbo_streams_secret`, `streams_secret`, `secret`) and sets it as
+`config.turbo.signed_stream_verifier_key` in an `after_initialize` registered when the gem
+loads, which runs before Turbo's own `after_initialize` reads that option. It leaves a key the
+app set in `config.turbo` alone, and does nothing with `turbo_streams: false` or without Turbo.
+The server then confirms Turbo subscriptions itself; a name signed with another key is rejected
+by the server, not passed on to the app.
+
+**Generator.** `bin/rails g cabby:setup` copies `config/cabby.yml` (secrets through
+`ENV.fetch("CABBY_SECRET") { credentials }`, never a literal; an existing file is kept), sets
+`adapter: cabby` in `config/cable.yml` for development and production line by line (comments,
+anchors and other keys kept; after a `<<:` merge key when the section has no adapter of its
+own; the result is parsed and checked, and a file of another shape is left as it is with a line
+saying what to change), creates `config/cable.yml` when there is none, mounts `/_cabby` in
+`config/routes.rb` once, and prints the matching command: `cabby
+--rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET`, with `--turbo_streams` when Turbo
+is loaded.
+
+**Instrumentation.** Each RPC call is an `ActiveSupport::Notifications` event `rpc.cabby` with
+`call` (`connect`, `command`, `disconnect`) and `sid`.
 
 ## 6. Tests
 
-Minitest. Unit tests for the Rack app, auth, secrets, signing, each handler and each broadcast
-adapter; a dummy Rails app for cookies, channels and Turbo; the generator; and an end-to-end
-test that boots the dummy app and a real `cabby` binary (`CABBY_BIN`, skipped when missing) and
-drives WebSocket clients through connect, subscribe, broadcast, perform, reject and disconnect.
-Ruby 3.2+, Rails 7.2 and 8.x.
+Minitest, `bundle exec rake` (tests, then RuboCop), on Rails 7.2, 8.0 and 8.1 (`gemfiles/`).
+Unit tests for the config, secrets, the serializer, identifiers and state, signed streams, the
+wiring and each broadcaster (HTTP against a stub server; PostgreSQL, Redis and NATS against
+throwaway servers); the bridge through a dummy Rails app's routes; the generator against
+temporary app trees; and end-to-end tests that put a real `cabby` (`CABBY_BIN`) in front of the
+dummy app served by Puma and drive WebSocket clients through connect, subscribe, perform,
+reject, disconnect, every broadcaster, remote disconnects, signed streams and Turbo. Each test
+that needs a binary or a service skips with a message when it is missing; child processes are
+stopped on every exit path, ports are free ports, and copies of the suite can run at once.
+Ruby 3.2+.
