@@ -1,0 +1,137 @@
+require "rails/generators"
+require "yaml"
+
+module Cabby
+  module Generators
+    # bin/rails g cabby:setup: config/cabby.yml, adapter: cabby, the /_cabby endpoint, and the
+    # cabby command that matches. Running it again changes nothing.
+    class SetupGenerator < ::Rails::Generators::Base
+      source_root File.expand_path("templates", __dir__)
+
+      ENVIRONMENTS = %w[development production].freeze
+      MOUNT = %(  mount Cabby::Rails::RPC => "/_cabby"\n).freeze
+
+      def create_config
+        copy_file "cabby.yml", "config/cabby.yml", skip: true
+      end
+
+      def use_the_cabby_adapter
+        path = File.join(destination_root, "config/cable.yml")
+        return copy_file("cable.yml", "config/cable.yml") unless File.exist?(path)
+
+        original = File.read(path)
+        edited = CableYaml.new(original).with_adapter(ENVIRONMENTS)
+        if edited.nil?
+          @cable_instructions = true
+        elsif edited == original
+          say_status :identical, "config/cable.yml"
+        else
+          create_file "config/cable.yml", edited, force: true
+        end
+      end
+
+      def mount_the_endpoint
+        path = File.join(destination_root, "config/routes.rb")
+        return @routes_instructions = true unless File.exist?(path) && File.read(path).match?(/\.routes\.draw do/)
+        return say_status(:identical, "config/routes.rb") if File.read(path).include?("Cabby::Rails::RPC")
+
+        inject_into_file "config/routes.rb", MOUNT, after: /\.routes\.draw do[^\n]*\n/
+      end
+
+      def next_steps
+        say ""
+        if @cable_instructions
+          say "config/cable.yml was left as it is: set `adapter: cabby` for development and production in " \
+              "config/cable.yml.", :yellow
+        end
+        if @routes_instructions
+          say "config/routes.rb was not changed: add `#{MOUNT.strip}` inside the routes block.", :yellow
+        end
+        say <<~TEXT
+          Next:
+
+            1. Give the app and the server the same secret, for example:
+                 export CABBY_SECRET=$(bin/rails secret)
+               (or put it in the credentials as cabby: { secret: ... }; config/cabby.yml reads either).
+
+            2. Start the server next to the app:
+                 #{cabby_command}
+
+            3. Browsers connect to ws://localhost:8080/cable (url in config/cabby.yml).
+        TEXT
+      end
+
+      private
+
+      def cabby_command
+        flags = ["--rpc_host=http://localhost:3000/_cabby", "--secret=$CABBY_SECRET"]
+        # The server confirms Turbo Stream subscriptions itself with the key the gem gives Turbo.
+        flags << "--turbo_streams" if defined?(::Turbo)
+        "cabby #{flags.join(" ")}"
+      end
+
+      # Sets `adapter: cabby` in some sections of a cable.yml, line by line so comments, anchors
+      # and other keys stay. nil when the file has a shape this does not handle.
+      class CableYaml
+        def initialize(text)
+          @text = text
+        end
+
+        def with_adapter(environments)
+          lines = environments.inject(@text.lines) { |current, env| current && set_adapter(current, env) }
+          edited = lines&.join
+          edited if edited && adapters_ok?(edited, environments)
+        end
+
+        private
+
+        def set_adapter(lines, env)
+          start = lines.index { |line| line.match?(/\A#{env}:\s*(#.*)?\Z/) }
+          return append_section(lines, env) if start.nil? && lines.none? { |line| line.start_with?("#{env}:") }
+
+          start && set_in_section(lines.dup, start)
+        end
+
+        def set_in_section(lines, start)
+          block = section_lines(lines, start)
+          indent = block.lazy.map { |i| lines[i][/\A( +)\S/, 1] }.find(&:itself) || "  "
+          adapter = block.find { |i| lines[i].match?(/\A#{indent}adapter:/) }
+          if adapter
+            lines[adapter] = "#{indent}adapter: cabby\n" unless lines[adapter].match?(/adapter:\s*cabby\s*(#.*)?\Z/)
+          else
+            # After a merge key, so the section's own adapter wins over the merged one.
+            merge = block.select { |i| lines[i].match?(/\A#{indent}<<:/) }.last
+            lines.insert((merge || start) + 1, "#{indent}adapter: cabby\n")
+          end
+          lines
+        end
+
+        # The indented (or blank) lines after a section's key.
+        def section_lines(lines, start)
+          finish = start + 1
+          finish += 1 while finish < lines.size && lines[finish].match?(/\A(\s|\z)/)
+          ((start + 1)...finish)
+        end
+
+        def append_section(lines, env)
+          separator = lines.last.to_s.end_with?("\n\n") || lines.empty? ? "" : "\n"
+          lines + ["#{separator}#{env}:\n", "  adapter: cabby\n"]
+        end
+
+        # The result must parse with the adapter set and the other sections as they were.
+        def adapters_ok?(edited, environments)
+          before = parse(@text)
+          after = parse(edited)
+          return false unless before.is_a?(Hash) && after.is_a?(Hash)
+
+          environments.all? { |env| after.dig(env, "adapter") == "cabby" } &&
+            (before.keys - environments).all? { |key| before[key] == after[key] }
+        rescue Psych::Exception
+          false
+        end
+
+        def parse(text) = YAML.safe_load(text.gsub(/<%.*?%>/m, "erb"), aliases: true)
+      end
+    end
+  end
+end

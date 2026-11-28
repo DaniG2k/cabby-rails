@@ -1,0 +1,10 @@
+# The Cabby server holds the WebSocket connections; adapter: cabby sends the app's broadcasts
+# to it (see config/cabby.yml).
+development:
+  adapter: cabby
+
+test:
+  adapter: test
+
+production:
+  adapter: cabby

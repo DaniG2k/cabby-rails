@@ -1,0 +1,24 @@
+# Cabby settings, per environment. CABBY_* environment variables override these, and a
+# Cabby.configure block in an initializer overrides both. The cabby-rails README lists every
+# setting with its variable and default.
+default: &default
+  # The secret the app shares with the server (cabby --secret). It never goes in this file:
+  # it comes from CABBY_SECRET or from the credentials (bin/rails credentials:edit, then
+  # cabby: { secret: ... }).
+  secret: <%= ENV.fetch("CABBY_SECRET") { Rails.application.credentials.dig(:cabby, :secret) } %>
+
+  # How the app sends broadcasts to the server: http, postgres, redisx, redis or nats.
+  # broadcast_adapter: http
+
+development:
+  <<: *default
+  # Where browsers connect; action_cable_meta_tag and Turbo use it.
+  url: ws://localhost:8080/cable
+
+test:
+  <<: *default
+
+production:
+  <<: *default
+  # Where browsers connect, for example wss://cable.example.com/cable (or CABBY_URL).
+  # url:
