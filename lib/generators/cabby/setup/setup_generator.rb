@@ -3,13 +3,17 @@ require "yaml"
 
 module Cabby
   module Generators
-    # bin/rails g cabby:setup: config/cabby.yml, adapter: cabby, the /_cabby endpoint, and the
-    # cabby command that matches. Running it again changes nothing.
+    # bin/rails g cabby:setup: config/cabby.yml, adapter: cabby, the /_cabby endpoint, the
+    # browser client's import map pin, and the cabby command that matches. Running it again
+    # changes nothing.
     class SetupGenerator < ::Rails::Generators::Base
       source_root File.expand_path("templates", __dir__)
 
       ENVIRONMENTS = %w[development production].freeze
       MOUNT = %(  mount Cabby::Rails::RPC => "/_cabby"\n).freeze
+      PIN = %(pin "@cabby/web", to: "cabby-web.min.js"\n).freeze
+      OWN_PIN = %r{^\s*pin\s+["']@cabby/web["']}
+      BUNDLER_INSTALL = "npm install github:DaniG2k/cabby-web#v0.1.0".freeze
 
       def create_config
         copy_file "cabby.yml", "config/cabby.yml", skip: true
@@ -39,6 +43,15 @@ module Cabby
         inject_into_file "config/routes.rb", MOUNT, after: /\.routes\.draw do[^\n]*\n/
       end
 
+      # Only for apps with an import map; one that pins @cabby/web itself keeps its pin.
+      def pin_the_browser_client
+        path = File.join(destination_root, "config/importmap.rb")
+        return @bundler_instructions = true unless File.exist?(path)
+        return say_status(:identical, "config/importmap.rb") if File.read(path).match?(OWN_PIN)
+
+        append_to_file "config/importmap.rb", PIN
+      end
+
       def next_steps
         say ""
         if @cable_instructions
@@ -47,6 +60,10 @@ module Cabby
         end
         if @routes_instructions
           say "config/routes.rb was not changed: add `#{MOUNT.strip}` inside the routes block.", :yellow
+        end
+        if @bundler_instructions
+          say "No config/importmap.rb: with a JavaScript bundler, install the browser client with " \
+              "`#{BUNDLER_INSTALL}`."
         end
         say <<~TEXT
           Next:
