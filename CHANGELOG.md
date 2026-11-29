@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-11-29)
 
 - `bin/rails g cabby:setup` comments out the settings of the adapter it replaces in
   `config/cable.yml` (a Redis `url` and `channel_prefix`, Solid Cable's `connects_to`, ...) under
