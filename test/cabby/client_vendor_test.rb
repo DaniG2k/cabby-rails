@@ -5,7 +5,7 @@ require_relative "../../rakelib/client_vendor"
 
 # rake client:vendor: copies the single-file build from a cabby-web checkout into the gem.
 class ClientVendorTest < Minitest::Test
-  BANNER = "/*! @cabby/web 9.9.9 | MIT License | https://github.com/DaniG2k/cabby-web */"
+  BANNER = "/*! @cabby/web 9.9.9 | MIT License | https://github.com/DaniG2k/cabby-web */".freeze
 
   def setup
     @dir = Dir.mktmpdir("cabby-web-checkout")
@@ -65,9 +65,8 @@ class ClientVendorTest < Minitest::Test
     File.write(full, content)
   end
 
-  def git(*args)
-    out, status = Open3.capture2e("git", "-C", @dir, "-c", "user.name=Test", "-c", "user.email=test@example.com",
-                                  *args)
+  def git(*)
+    out, status = Open3.capture2e("git", "-C", @dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", *)
     raise out unless status.success?
 
     out
