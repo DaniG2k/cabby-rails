@@ -12,6 +12,24 @@ class ConnectTest < ActionDispatch::IntegrationTest
     assert_equal "", answer["error_msg"]
   end
 
+  test "the welcome carries the session id the server sent" do
+    answer = rpc(:connect, { "env" => cable_env(cookie: login_cookies(user_id: 1)) }, "X-Cabby-Meta-Sid" => "sid-7")
+
+    assert_equal [{ "type" => "welcome", "sid" => "sid-7" }], transmissions(answer)
+  end
+
+  test "the welcome carries the session id under the AnyCable header name too" do
+    answer = rpc(:connect, { "env" => cable_env(cookie: login_cookies(user_id: 1)) }, "X-Anycable-Meta-Sid" => "sid-8")
+
+    assert_equal [{ "type" => "welcome", "sid" => "sid-8" }], transmissions(answer)
+  end
+
+  test "without a session id the welcome has none" do
+    answer = connect!(cookie: login_cookies(user_id: 1))
+
+    assert_equal ['{"type":"welcome"}'], answer["transmissions"]
+  end
+
   test "the session cookie identifies the user" do
     answer = connect!(cookie: login_cookies(session_user_id: 2))
 

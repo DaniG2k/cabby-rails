@@ -9,11 +9,11 @@ class WsClient
 
   attr_reader :url
 
-  def initialize(url, headers: {})
+  def initialize(url, headers: {}, protocol: "actioncable-v1-json")
     @url = url
     uri = URI(url)
     @socket = TCPSocket.new(uri.host, uri.port)
-    @driver = WebSocket::Driver.client(self, protocols: ["actioncable-v1-json"])
+    @driver = WebSocket::Driver.client(self, protocols: [protocol])
     headers.each { |name, value| @driver.set_header(name, value) }
     @messages = Queue.new
     @closed = false

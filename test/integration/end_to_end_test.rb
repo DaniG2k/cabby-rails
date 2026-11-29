@@ -39,6 +39,31 @@ class EndToEndTest < ActiveSupport::TestCase
     assert_match(/\[sid=[^\]]+\]/, log_output, "the session id is in the log tags")
   end
 
+  test "a client on the extended protocol gets its session id and has its session restored" do
+    start_cabby("--broker=memory")
+    cookie = login_cookie(user_id: 1)
+    first = WsClient.new(@cabby.ws_url, headers: { "Cookie" => cookie }, protocol: "actioncable-v1-ext-json")
+    @clients << first
+    welcome = first.receive
+
+    assert_equal "welcome", welcome&.fetch("type"), "no welcome:\n#{@cabby.log_text}"
+    assert_predicate welcome["sid"], :present?, "the welcome carries the session id"
+
+    first.subscribe(CHAT)
+
+    assert_equal "confirm_subscription", first.receive&.fetch("type")
+    first.close
+
+    second = WsClient.new(@cabby.ws_url("/cable?sid=#{welcome["sid"]}"), headers: { "Cookie" => cookie },
+                                                                         protocol: "actioncable-v1-ext-json")
+    @clients << second
+    restored = second.receive
+
+    assert_equal "welcome", restored&.fetch("type")
+    assert restored["restored"], "the session is restored: #{restored.inspect}"
+    assert_equal [CHAT], restored["restored_ids"]
+  end
+
   test "perform runs the action: its transmission, and a stream it starts" do
     start_cabby
     client = subscribed_client(user_id: 2)
