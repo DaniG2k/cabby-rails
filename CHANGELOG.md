@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The welcome message carries the session id, so clients on the extended protocol can restore
+  their session after a reconnect.
+
 ## 0.1.0 (2026-11-28)
 
 The first release: a Rails app runs on Cabby with its own connections and channels.

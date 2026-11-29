@@ -13,11 +13,18 @@ module Cabby
           end
           return answer(FAILURE) if socket.closed?
 
-          connection.transmit(type: Compat::WELCOME)
+          connection.transmit(welcome)
           answer(SUCCESS, identifiers: Identifiers.dump(connection), cstate: connection.cabby_state.changes)
         rescue StandardError => e
           report(e)
           answer(ERROR, error_msg: e.message, transmissions: [])
+        end
+
+        # The session id lets a client on the extended protocol restore its session after a
+        # reconnect; it is there when the server sent one.
+        def welcome
+          sid = Cabby::Rails.current_sid
+          sid.present? ? { type: Compat::WELCOME, sid: sid } : { type: Compat::WELCOME }
         end
 
         def answer(status, identifiers: "", error_msg: "", cstate: {}, transmissions: socket.transmissions)
