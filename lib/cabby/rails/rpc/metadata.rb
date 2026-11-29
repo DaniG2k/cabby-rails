@@ -1,8 +1,8 @@
 module Cabby
   module Rails
     class RPC
-      # Metadata pairs arrive as headers; x-cabby-meta-<key> is preferred, and the server sends
-      # x-anycable-meta-<key>.
+      # Metadata pairs arrive as headers: Cabby 0.5.5 and later send both x-cabby-meta-<key> and
+      # x-anycable-meta-<key>, with the same value; x-cabby-meta-<key> is read first.
       class Metadata
         PREFIXES = %w[HTTP_X_CABBY_META_ HTTP_X_ANYCABLE_META_].freeze
 
