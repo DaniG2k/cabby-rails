@@ -10,6 +10,7 @@ require "cabby/rails/remote_connections"
 require "cabby/rails/helper"
 require "cabby/rails/wiring"
 require "cabby/rails/railtie"
+require "cabby/rails/engine"
 
 module Cabby
   module Rails

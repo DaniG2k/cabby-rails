@@ -16,7 +16,7 @@ Gem::Specification.new do |spec|
   spec.metadata["bug_tracker_uri"] = "https://github.com/DaniG2k/cabby-rails/issues"
   spec.metadata["documentation_uri"] = "https://docs.cabbyhq.com/rails"
 
-  spec.files = Dir["lib/**/*"].select { |f| File.file?(f) } + %w[LICENSE README.md CHANGELOG.md]
+  spec.files = Dir["{app,lib}/**/*"].select { |f| File.file?(f) } + %w[LICENSE README.md CHANGELOG.md]
   spec.require_paths = ["lib"]
 
   spec.add_dependency "actioncable", ">= 8.0", "< 9"
