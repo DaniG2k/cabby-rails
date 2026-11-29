@@ -1,6 +1,8 @@
 require "rails"
 require "action_controller/railtie"
 require "action_cable/engine"
+require "propshaft"
+require "importmap-rails"
 require "turbo-rails"
 require "cabby-rails"
 

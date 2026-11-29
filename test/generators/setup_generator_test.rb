@@ -141,6 +141,32 @@ class SetupGeneratorTest < Rails::Generators::TestCase
     assert_match(%r{set `adapter: cabby` for development and production in config/cable.yml}, output)
   end
 
+  test "an app with an import map gets the browser client pinned, once" do
+    write("config/importmap.rb", %(pin "application"\n))
+
+    run_generator
+    output = run_generator
+
+    assert_file "config/importmap.rb", %(pin "application"\npin "@cabby/web", to: "cabby-web.min.js"\n)
+    assert_match(%r{identical\s+config/importmap.rb}, output)
+  end
+
+  test "a pin of @cabby/web the app already has is kept" do
+    own = %(pin "@cabby/web", to: "https://example.com/cabby-web.js"\n)
+    write("config/importmap.rb", own)
+
+    run_generator
+
+    assert_file "config/importmap.rb", own
+  end
+
+  test "an app without an import map gets no pin and the line for bundlers" do
+    output = run_generator
+
+    assert_no_file "config/importmap.rb"
+    assert_includes output, "npm install github:DaniG2k/cabby-web"
+  end
+
   private
 
   def write(path, content) = File.write(File.join(destination_root, path), content)
