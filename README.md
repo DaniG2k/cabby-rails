@@ -136,6 +136,37 @@ app. Set `turbo_streams: false` to leave Turbo's key alone. A key the app sets i
 `Turbo.signed_stream_verifier_key` after boot, the server's key no longer matches and Cabby
 rejects those subscriptions.
 
+## The browser client
+
+The gem carries [`@cabby/web`](https://github.com/DaniG2k/cabby-web), Cabby's browser client
+(about 3 KB gzipped), as an asset. With import maps there is nothing to install:
+`bin/rails g cabby:setup` adds the pin to `config/importmap.rb`.
+
+```ruby
+# config/importmap.rb (what the generator adds)
+pin "@cabby/web", to: "cabby-web.min.js"
+```
+
+```erb
+<%# the layout's head: the WebSocket URL (the url setting, unless the app sets its own) %>
+<%= action_cable_meta_tag %>
+```
+
+```js
+import { createClient } from "@cabby/web";
+
+const url = document.querySelector('meta[name="action-cable-url"]')?.content ?? "/cable";
+const chat = createClient(url).channel("ChatChannel", { room: "lobby" });
+chat.on("message", (data) => console.log(data));
+```
+
+`signedStream(name)` takes a name from `cabby_signed_stream_name`. After a short disconnect the
+client restores its session or asks for the messages it missed; the server needs a broker for
+that (`--broker=memory`, for example).
+
+Apps that bundle JavaScript (esbuild, Vite, webpack) install the client instead:
+`npm install github:DaniG2k/cabby-web#v0.1.0`. `@rails/actioncable` keeps working too.
+
 ## Channels and state
 
 Channels and connections run unchanged. A channel instance lives for one call, so values to
@@ -178,6 +209,10 @@ Run two processes: the app, and `cabby` next to it.
 bundle exec rake                                              # tests, then RuboCop
 BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle exec rake    # Rails 8.0
 ```
+
+The browser client in `app/assets/javascripts/cabby-web.min.js` comes from a cabby-web checkout,
+built with `npm run build`: `bundle exec rake "client:vendor[../cabby-web,0.1.0]"` copies it and
+records the version and commit in its first line.
 
 The end-to-end tests run a real `cabby` binary: the one on your `PATH`, or the one `CABBY_BIN`
 names (they are skipped without one). The broadcaster tests start their own `redis-server` and

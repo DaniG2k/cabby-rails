@@ -4,6 +4,9 @@
 
 - The welcome message carries the session id, so clients on the extended protocol can restore
   their session after a reconnect.
+- The browser client `@cabby/web` (0.1.0) ships with the gem as an asset;
+  `bin/rails g cabby:setup` pins it in `config/importmap.rb` when the app has one, so
+  `import { createClient } from "@cabby/web"` needs no npm step.
 
 ## 0.1.0 (2026-11-28)
 
