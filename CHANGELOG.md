@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `bin/rails g cabby:setup` comments out the settings of the adapter it replaces in
+  `config/cable.yml` (a Redis `url` and `channel_prefix`, Solid Cable's `connects_to`, ...) under
+  a note, instead of leaving them next to `adapter: cabby`, which reads none of them. A section
+  that already uses `adapter: cabby` is left as it is.
+
 ## 0.2.0 (2026-11-29)
 
 The browser client comes with the gem, and sessions are restored after a reconnect.

@@ -19,8 +19,9 @@ bin/rails g cabby:setup
 ```
 
 The generator writes `config/cabby.yml`, sets `adapter: cabby` in `config/cable.yml` for
-development and production (test is left alone), mounts the endpoint in `config/routes.rb`, and
-prints the `cabby` command to run. Running it again changes nothing.
+development and production (test is left alone; the settings of the adapter it replaces, such as
+a Redis `url`, are commented out there), mounts the endpoint in `config/routes.rb`, and prints the
+`cabby` command to run. Running it again changes nothing.
 
 ```ruby
 # config/routes.rb (what the generator adds)

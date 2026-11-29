@@ -89,8 +89,11 @@ module Cabby
       end
 
       # Sets `adapter: cabby` in some sections of a cable.yml, line by line so comments, anchors
-      # and other keys stay. nil when the file has a shape this does not handle.
+      # and other sections stay, and comments out the replaced adapter's settings in those
+      # sections. nil when the file has a shape this does not handle.
       class CableYaml
+        NOTE = "# The previous adapter's settings, not used by adapter: cabby:".freeze
+
         def initialize(text)
           @text = text
         end
@@ -114,14 +117,38 @@ module Cabby
           block = section_lines(lines, start)
           indent = block.lazy.map { |i| lines[i][/\A( +)\S/, 1] }.find(&:itself) || "  "
           adapter = block.find { |i| lines[i].match?(/\A#{indent}adapter:/) }
-          if adapter
-            lines[adapter] = "#{indent}adapter: cabby\n" unless lines[adapter].match?(/adapter:\s*cabby\s*(#.*)?\Z/)
-          else
+          # A section that already uses the adapter is left as it is, other keys included.
+          return lines if adapter && lines[adapter].match?(/adapter:\s*cabby\s*(#.*)?\Z/)
+
+          unless adapter
             # After a merge key, so the section's own adapter wins over the merged one.
             merge = block.select { |i| lines[i].match?(/\A#{indent}<<:/) }.last
-            lines.insert((merge || start) + 1, "#{indent}adapter: cabby\n")
+            adapter = (merge || start) + 1
+            lines.insert(adapter, "#{indent}adapter: cabby\n")
+            block = section_lines(lines, start)
           end
+          lines[block] = with_previous_settings_commented(lines, block, adapter, indent)
           lines
+        end
+
+        # The section's lines with `adapter: cabby` and the settings of the adapter it replaces
+        # (url, channel_prefix, connects_to and what is nested in them, ...) commented out under
+        # a note: the cabby adapter reads none of them. Merge keys, comments and blank lines stay.
+        def with_previous_settings_commented(lines, block, adapter, indent)
+          noted = false
+          block.flat_map do |i|
+            next ["#{indent}adapter: cabby\n"] if i == adapter
+            next [lines[i]] unless previous_setting?(lines[i], indent)
+
+            note = noted ? [] : ["#{indent}#{NOTE}\n"]
+            noted = true
+            note + [lines[i].sub(/\A#{indent}/, "#{indent}# ")]
+          end
+        end
+
+        def previous_setting?(line, indent)
+          line.start_with?(indent) && !line.strip.empty? && !line.lstrip.start_with?("#") &&
+            !line.match?(/\A#{indent}<<:/)
         end
 
         # The indented (or blank) lines after a section's key.

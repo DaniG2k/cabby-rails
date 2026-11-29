@@ -121,6 +121,77 @@ class SetupGeneratorTest < Rails::Generators::TestCase
     end
   end
 
+  test "the previous adapter's settings are commented out, with a note" do
+    write("config/routes.rb", ROUTES)
+    write("config/cable.yml", <<~YAML)
+      development:
+        adapter: async
+
+      test:
+        adapter: test
+
+      production:
+        adapter: redis
+        url: <%= ENV.fetch("REDIS_URL") { "redis://localhost:6379/1" } %>
+        channel_prefix: app_production
+    YAML
+
+    run_generator
+
+    assert_file "config/cable.yml" do |cable|
+      assert_equal <<~YAML, cable
+        development:
+          adapter: cabby
+
+        test:
+          adapter: test
+
+        production:
+          adapter: cabby
+          # The previous adapter's settings, not used by adapter: cabby:
+          # url: <%= ENV.fetch("REDIS_URL") { "redis://localhost:6379/1" } %>
+          # channel_prefix: app_production
+      YAML
+      assert_equal({ "adapter" => "cabby" }, YAML.safe_load(cable)["production"])
+    end
+
+    before = snapshot
+    run_generator
+    assert_equal before, snapshot, "running it again changes nothing"
+  end
+
+  test "nested settings of the previous adapter are commented out whole" do
+    write("config/routes.rb", ROUTES)
+    write("config/cable.yml", CABLE)
+
+    run_generator
+
+    assert_file "config/cable.yml" do |cable|
+      assert_equal({ "adapter" => "cabby" }, YAML.safe_load(cable)["production"])
+      assert_includes cable, <<~YAML.gsub(/^/, "  ")
+        adapter: cabby
+        # The previous adapter's settings, not used by adapter: cabby:
+        # connects_to:
+        #   database:
+        #     writing: cable
+        # polling_interval: 0.1.seconds
+        # message_retention: 1.day
+      YAML
+      assert_equal({ "adapter" => "cabby" }, YAML.safe_load(cable)["development"])
+    end
+  end
+
+  test "a section that already uses adapter: cabby keeps its other keys" do
+    write("config/routes.rb", ROUTES)
+    original = "development:\n  adapter: cabby\n  custom: kept\n\n" \
+               "test:\n  adapter: test\n\nproduction:\n  adapter: cabby\n"
+    write("config/cable.yml", original)
+
+    run_generator
+
+    assert_file "config/cable.yml", original
+  end
+
   test "an app without cable.yml gets one" do
     write("config/routes.rb", ROUTES)
 

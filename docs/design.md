@@ -284,8 +284,9 @@ by the server, not passed on to the app.
 **Generator.** `bin/rails g cabby:setup` copies `config/cabby.yml` (secrets through
 `ENV.fetch("CABBY_SECRET") { credentials }`, never a literal; an existing file is kept), sets
 `adapter: cabby` in `config/cable.yml` for development and production line by line (comments,
-anchors and other keys kept; after a `<<:` merge key when the section has no adapter of its
-own; the result is parsed and checked, and a file of another shape is left as it is with a line
+anchors and other sections kept; the replaced adapter's own settings in those two sections
+commented out under a note, since the cabby adapter reads none of them; after a `<<:` merge key
+when the section has no adapter of its own; the result is parsed and checked, and a file of another shape is left as it is with a line
 saying what to change), creates `config/cable.yml` when there is none, mounts `/_cabby` in
 `config/routes.rb` once, and prints the matching command: `cabby
 --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET`, with `--turbo_streams` when Turbo
