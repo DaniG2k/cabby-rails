@@ -39,10 +39,6 @@ module Cabby
 
     private
 
-    def streams_key!
-      config.streams_key or
-        raise ConfigurationError, "signing stream names needs streams_secret or secret (CABBY_STREAMS_SECRET, " \
-                                  "CABBY_SECRET)"
-    end
+    def streams_key! = required_key(config.streams_key, "signing stream names", :streams_secret, :secret)
   end
 end

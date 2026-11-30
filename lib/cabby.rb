@@ -4,6 +4,7 @@ require "cabby/secrets"
 require "cabby/config"
 require "cabby/broadcast"
 require "cabby/signed_streams"
+require "cabby/jwt"
 
 module Cabby
   BROADCASTER_LOCK = Mutex.new
@@ -52,6 +53,16 @@ module Cabby
     # Closes the connections whose identifiers string (as /connect answered it) is `identifier`.
     def disconnect(identifier, reconnect: true)
       broadcaster.broadcast(JSON.generate(Broadcast.disconnect_command(identifier, reconnect: reconnect)))
+    end
+
+    private
+
+    # `key`, or a configuration error naming the settings (and their variables) that give one.
+    def required_key(key, purpose, *settings)
+      return key if key
+
+      variables = settings.map { |name| Config::SETTINGS.fetch(name).first.first }
+      raise ConfigurationError, "#{purpose} needs #{settings.join(" or ")} (#{variables.join(", ")})"
     end
   end
 end

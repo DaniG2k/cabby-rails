@@ -12,6 +12,9 @@ module Cabby
     # The server caps an RPC answer at 16 MiB by default; requests get the same bound.
     DEFAULT_RPC_MAX_BODY_SIZE = 16 * 1024 * 1024
 
+    # How long a token from Cabby.jwt is valid, in seconds.
+    DEFAULT_JWT_TTL = 3600
+
     # name => [environment variables in order, default, kind]
     SETTINGS = {
       secret: [%w[CABBY_SECRET], nil, :secret],
@@ -19,6 +22,9 @@ module Cabby
       broadcast_key: [%w[CABBY_BROADCAST_KEY], nil, :secret],
       streams_secret: [%w[CABBY_STREAMS_SECRET], nil, :secret],
       turbo_streams_secret: [%w[CABBY_TURBO_STREAMS_SECRET], nil, :secret],
+      jwt_secret: [%w[CABBY_JWT_SECRET], nil, :secret],
+      jwt_param: [%w[CABBY_JWT_PARAM], "jid", :string],
+      jwt_ttl: [%w[CABBY_JWT_TTL], DEFAULT_JWT_TTL, :integer],
       turbo_streams: [%w[CABBY_TURBO_STREAMS], true, :boolean],
       url: [%w[CABBY_URL], nil, :string],
       broadcast_adapter: [%w[CABBY_BROADCAST_ADAPTER], "http", :adapter],
@@ -73,10 +79,13 @@ module Cabby
 
     # The bearer Cabby sends on RPC calls: the explicit RPC secret, or the one derived from the
     # application secret, as the server does. An explicit "none" turns it off on both sides.
-    def rpc_bearer = bearer(:http_rpc_secret) { |secret| Secrets.rpc_bearer(secret) }
+    def rpc_bearer = explicit_or_derived(:http_rpc_secret) { |secret| Secrets.rpc_bearer(secret) }
 
     # The bearer the server expects on broadcasts, derived the same way.
-    def broadcast_bearer = bearer(:broadcast_key) { |secret| Secrets.broadcast_key(secret) }
+    def broadcast_bearer = explicit_or_derived(:broadcast_key) { |secret| Secrets.broadcast_key(secret) }
+
+    # The key the server verifies tokens with: --jwt_secret, else the application secret itself.
+    def jwt_key = explicit_or_derived(:jwt_secret) { |secret| secret }
 
     # The server serves broadcasts on its main port when they are authenticated, and on 8090
     # when they are not.
@@ -101,7 +110,7 @@ module Cabby
       end
     end
 
-    def bearer(explicit)
+    def explicit_or_derived(explicit)
       return setting(explicit) if setting(explicit)
       return if raw(explicit).to_s.strip == NONE
 

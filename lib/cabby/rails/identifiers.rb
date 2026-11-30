@@ -14,6 +14,20 @@ module Cabby
         Serializer.generate(values.compact)
       end
 
+      # `encode`, for identifiers given by name rather than held by a connection (a token).
+      # A name the app's connection does not declare would be dropped on every command, so it
+      # is an error rather than a silent nil.
+      def encode_declared(values, connection_class = ::ActionCable.server.config.connection_class.call)
+        declared = connection_class.identifiers.map(&:to_s)
+        unknown = values.keys.map(&:to_s) - declared
+        unless unknown.empty?
+          raise ArgumentError, "#{connection_class.name} is not identified_by #{unknown.join(", ")} " \
+                               "(it declares #{declared.join(", ").presence || "none"})"
+        end
+
+        encode(values)
+      end
+
       def restore(connection, string)
         names = connection.identifiers.map(&:to_s)
         parse(string).each do |name, value|
