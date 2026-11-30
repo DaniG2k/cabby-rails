@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-11-30)
 
 A server-rendered page gets the Turbo Stream broadcasts made between its render and its
 subscribe. The bundled browser client is `@cabby/web` 0.4.0.
