@@ -4,8 +4,8 @@ require "yaml"
 module Cabby
   module Generators
     # bin/rails g cabby:setup: config/cabby.yml, adapter: cabby, the /_cabby endpoint, the
-    # browser client's import map pin, and the cabby command that matches. Running it again
-    # changes nothing.
+    # browser client's import map pin, how the server runs in development (--development), and
+    # the cabby command that matches. Running it again changes nothing.
     class SetupGenerator < ::Rails::Generators::Base
       source_root File.expand_path("templates", __dir__)
 
@@ -15,41 +15,61 @@ module Cabby
       OWN_PIN = %r{^\s*pin\s+["']@cabby/web["']}
       BUNDLER_INSTALL = "npm install github:DaniG2k/cabby-web#v0.1.0".freeze
 
+      DEVELOPMENT = %w[bin puma docker skip].freeze
+      RPC_HOST = "http://localhost:3000/_cabby".freeze
+      GITIGNORE = "/bin/dist/\n".freeze
+      OWN_GITIGNORE = %r{^/?bin/dist/?$}
+      # A Procfile process that runs the server.
+      PROCFILE_SERVER = /^[\w-]+:.*\bcabby\b/
+      PUMA_PLUGIN = /^\s*plugin\s+:cabby\b/
+      # The Solid Queue plugin line with the comment above it.
+      SOLID_QUEUE_PLUGIN = /^(?:[ \t]*#.*\n)*[ \t]*plugin[ \t]+:solid_queue\b/
+
+      class_option :development, type: :string, enum: DEVELOPMENT,
+                                 desc: "How the server runs in development: bin (a line in Procfile.dev), " \
+                                       "puma (with Puma), docker (prints a Docker Compose snippet) or skip. " \
+                                       "Default: from the app's Procfile.dev or config/puma.rb, asked on a terminal"
+
       def create_config
         copy_file "cabby.yml", "config/cabby.yml", skip: true
       end
 
       def use_the_cabby_adapter
-        path = File.join(destination_root, "config/cable.yml")
-        return copy_file("cable.yml", "config/cable.yml") unless File.exist?(path)
+        original = app_file("config/cable.yml")
+        return copy_file("cable.yml", "config/cable.yml") unless original
 
-        original = File.read(path)
         edited = CableYaml.new(original).with_adapter(ENVIRONMENTS)
         if edited.nil?
           @cable_instructions = true
         elsif edited == original
           say_status :identical, "config/cable.yml"
         else
-          File.write(path, edited) unless options[:pretend]
+          File.write(File.join(destination_root, "config/cable.yml"), edited) unless options[:pretend]
           say_status :update, "config/cable.yml"
         end
       end
 
       def mount_the_endpoint
-        path = File.join(destination_root, "config/routes.rb")
-        return @routes_instructions = true unless File.exist?(path) && File.read(path).match?(/\.routes\.draw do/)
-        return say_status(:identical, "config/routes.rb") if File.read(path).include?("Cabby::Rails::RPC")
+        routes = app_file("config/routes.rb")
+        return @routes_instructions = true unless routes&.match?(/\.routes\.draw do/)
+        return say_status(:identical, "config/routes.rb") if routes.include?("Cabby::Rails::RPC")
 
         inject_into_file "config/routes.rb", MOUNT, after: /\.routes\.draw do[^\n]*\n/
       end
 
       # Only for apps with an import map; one that pins @cabby/web itself keeps its pin.
       def pin_the_browser_client
-        path = File.join(destination_root, "config/importmap.rb")
-        return @bundler_instructions = true unless File.exist?(path)
-        return say_status(:identical, "config/importmap.rb") if File.read(path).match?(OWN_PIN)
+        return @bundler_instructions = true unless app_file("config/importmap.rb")
 
-        append_to_file "config/importmap.rb", PIN
+        append_line "config/importmap.rb", PIN, present: OWN_PIN
+      end
+
+      def run_the_server_in_development
+        case development
+        when "bin" then add_to_procfile
+        when "puma" then add_the_puma_plugin
+        when "docker" then say "\nIn Docker Compose, add the server next to the app:\n\n#{compose_snippet}"
+        end
       end
 
       def next_steps
@@ -72,8 +92,7 @@ module Cabby
                  export CABBY_SECRET=$(bin/rails secret)
                (or put it in the credentials as cabby: { secret: ... }; config/cabby.yml reads either).
 
-            2. Start the server next to the app:
-                 #{cabby_command}
+            2. #{start_instructions.gsub("\n", "\n     ")}
 
             3. Browsers connect to ws://localhost:8080/cable (url in config/cabby.yml).
         TEXT
@@ -81,11 +100,133 @@ module Cabby
 
       private
 
-      def cabby_command
-        flags = ["--rpc_host=http://localhost:3000/_cabby", "--secret=$CABBY_SECRET"]
+      # --development, or the default this app suggests; asked only on a terminal, so a script
+      # never waits for an answer.
+      def development
+        @development ||= options[:development] ||
+                         if interactive?
+                           ask("How should Cabby run in development?", limited_to: DEVELOPMENT,
+                                                                       default: default_development)
+                         else
+                           default_development
+                         end
+      end
+
+      def default_development
+        if app_file("Procfile.dev") then "bin"
+        elsif app_file("config/puma.rb") then "puma"
+        else "skip"
+        end
+      end
+
+      def interactive? = $stdin.tty? && $stdout.tty?
+
+      def add_to_procfile
+        install_the_binstub
+        @procfile_created = !app_file("Procfile.dev")
+        append_line "Procfile.dev", "cabby: #{cabby_command("bin/cabby")}\n", present: PROCFILE_SERVER,
+                                                                              initial: "web: bin/rails server\n"
+      end
+
+      def add_the_puma_plugin
+        install_the_binstub
+        puma = app_file("config/puma.rb")
+        return @puma_instructions = true unless puma
+        return say_status(:identical, "config/puma.rb") if puma.match?(PUMA_PLUGIN)
+
+        # Before Solid Queue's plugin, as anything added to a Rails 8 config/puma.rb would be.
+        if puma.match?(SOLID_QUEUE_PLUGIN)
+          inject_into_file "config/puma.rb", "#{puma_plugin}\n", before: SOLID_QUEUE_PLUGIN
+        else
+          append_line "config/puma.rb", "\n#{puma_plugin}", present: PUMA_PLUGIN
+        end
+      end
+
+      # bin/cabby installs the server in bin/dist, which stays out of the repository.
+      def install_the_binstub
+        copy_file "bin/cabby", skip: true
+        chmod "bin/cabby", 0o755, verbose: false
+        append_line ".gitignore", GITIGNORE, present: OWN_GITIGNORE
+      end
+
+      def puma_plugin
+        <<~RUBY
+          # Run the Cabby server with Puma in development: CABBY_IN_PUMA=1 bin/rails server
+          if ENV["CABBY_IN_PUMA"]
+            plugin :cabby
+            cabby_command "#{cabby_command("bin/cabby")}"
+          end
+        RUBY
+      end
+
+      def start_instructions
+        case development
+        when "bin"
+          if app_file("bin/dev")&.include?("Procfile.dev")
+            return "bin/dev starts the server with the app (Procfile.dev)."
+          end
+
+          "Start the server with the app: foreman start -f Procfile.dev\n(bin/dev does not run Procfile.dev here)."
+        when "puma"
+          return "Start the app with the server: CABBY_IN_PUMA=1 bin/rails server" unless @puma_instructions
+
+          "Add to config/puma.rb, then start the app with CABBY_IN_PUMA=1 bin/rails server:\n#{puma_plugin}"
+        when "docker" then "Start the server with the app: docker compose up (the services above)."
+        else "Start the server next to the app:\n  #{cabby_command}"
+        end
+      end
+
+      # The server's settings this app needs in development, by flag name.
+      def server_settings(rpc_host)
+        settings = { rpc_host: rpc_host, secret: "$CABBY_SECRET", broadcast_adapter: "http" }
         # The server confirms Turbo Stream subscriptions itself with the key the gem gives Turbo.
-        flags << "--turbo_streams" if defined?(::Turbo)
-        "cabby #{flags.join(" ")}"
+        settings[:turbo_streams] = true if defined?(::Turbo)
+        settings
+      end
+
+      # On port 8080 whatever PORT says: bin/dev gives each process a PORT, and the server reads it.
+      def cabby_command(executable = "cabby")
+        flags = server_settings(RPC_HOST).merge(port: 8080).map do |name, value|
+          value == true ? "--#{name}" : "--#{name}=#{value}"
+        end
+        [executable, *flags].join(" ")
+      end
+
+      # The server's flags as its CABBY_* variables; broadcasts on a port of their own, which
+      # the app reaches on the Compose network.
+      def compose_snippet
+        server = server_settings("http://web:3000/_cabby").merge(http_broadcast_port: 8090).map do |name, value|
+          "CABBY_#{name.upcase}: #{value == true ? %("true") : value}"
+        end
+        <<~YAML
+          services:
+            web: # the app, on port 3000
+              environment:
+                CABBY_SECRET: $CABBY_SECRET
+                CABBY_BROADCAST_URL: http://cabby:8090/_broadcast
+                RAILS_DEVELOPMENT_HOSTS: web # the server calls the app as web:3000
+            cabby:
+              image: ghcr.io/danig2k/cabby:#{Cabby::Rails::SERVER_VERSION}
+              ports:
+                - "8080:8080" # ws://localhost:8080/cable
+              environment:
+          #{server.map { |line| "      #{line}" }.join("\n")}
+        YAML
+      end
+
+      def app_file(path)
+        full = File.join(destination_root, path)
+        File.read(full) if File.exist?(full)
+      end
+
+      # Adds `line` at the end of `path` unless the file matches `present`, after the newline the
+      # file may lack at its end. A missing file is created, with `initial` first.
+      def append_line(path, line, present:, initial: "")
+        text = app_file(path)
+        return say_status(:identical, path) if text&.match?(present)
+        return create_file(path, initial + line) unless text
+
+        append_to_file path, text.empty? || text.end_with?("\n") ? line : "\n#{line}"
       end
 
       # Sets `adapter: cabby` in some sections of a cable.yml, line by line so comments, anchors
