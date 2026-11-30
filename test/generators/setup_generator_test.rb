@@ -36,6 +36,24 @@ class SetupGeneratorTest < Rails::Generators::TestCase
       message_retention: 1.day
   YAML
 
+  # What `rails new` writes in Rails 8.1, from its Solid Queue lines on.
+  PUMA = <<~RUBY.freeze
+    port ENV.fetch("PORT", 3000)
+
+    # Allow puma to be restarted by `bin/rails restart` command.
+    plugin :tmp_restart
+
+    # Run the Solid Queue supervisor inside of Puma for single-server deployments.
+    plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]
+
+    # Specify the PID file. Defaults to tmp/pids/server.pid in development.
+    pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
+  RUBY
+
+  # The server as this app needs it in development (the dummy app has Turbo).
+  COMMAND = "bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broadcast_adapter=http " \
+            "--turbo_streams --port=8080".freeze
+
   setup do
     prepare_destination
     FileUtils.mkdir_p(File.join(destination_root, "config"))
@@ -238,9 +256,181 @@ class SetupGeneratorTest < Rails::Generators::TestCase
     assert_includes output, "npm install github:DaniG2k/cabby-web"
   end
 
+  test "--development=bin adds the server to Procfile.dev and installs bin/cabby" do
+    write("Procfile.dev", "web: bin/rails server\njs: yarn build --watch") # no final newline
+    write(".gitignore", "/log/*")
+
+    output = run_generator %w[--development=bin]
+
+    assert_file "Procfile.dev", "web: bin/rails server\njs: yarn build --watch\ncabby: #{COMMAND}\n"
+    assert_file ".gitignore", "/log/*\n/bin/dist/\n"
+    assert_file "bin/cabby", File.read(File.join(Cabby::Generators::SetupGenerator.source_root, "bin/cabby"))
+    assert File.executable?(File.join(destination_root, "bin/cabby"))
+    assert_includes output, "bin/dev"
+  end
+
+  test "--development=bin creates Procfile.dev with the app and the server" do
+    output = run_generator %w[--development=bin]
+
+    assert_file "Procfile.dev", "web: bin/rails server\ncabby: #{COMMAND}\n"
+    assert_file ".gitignore", "/bin/dist/\n"
+    assert_includes output, "foreman start -f Procfile.dev", "there is no bin/dev that runs Procfile.dev"
+  end
+
+  test "--development=bin twice changes nothing the second time" do
+    write("Procfile.dev", "web: bin/rails server\n")
+    write(".gitignore", "/bin/dist\n")
+    run_generator %w[--development=bin]
+    before = snapshot
+
+    run_generator %w[--development=bin]
+
+    assert_equal before, snapshot
+    assert_file ".gitignore", "/bin/dist\n"
+  end
+
+  test "a Procfile.dev that already runs cabby is left as it is" do
+    write("Procfile.dev", "web: bin/rails server\nws: cabby --port=8080\n")
+
+    run_generator %w[--development=bin]
+
+    assert_file "Procfile.dev", "web: bin/rails server\nws: cabby --port=8080\n"
+  end
+
+  test "--development=puma adds the plugin before Solid Queue's" do
+    write("config/puma.rb", PUMA)
+
+    output = run_generator %w[--development=puma]
+
+    assert_file "config/puma.rb" do |puma|
+      assert_includes puma, <<~RUBY
+        plugin :tmp_restart
+
+        # Run the Cabby server with Puma in development: CABBY_IN_PUMA=1 bin/rails server
+        if ENV["CABBY_IN_PUMA"]
+          plugin :cabby
+          cabby_command "#{COMMAND}"
+        end
+
+        # Run the Solid Queue supervisor inside of Puma for single-server deployments.
+        plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]
+      RUBY
+    end
+    assert_file "bin/cabby"
+    assert_file ".gitignore", "/bin/dist/\n"
+    assert_includes output, "CABBY_IN_PUMA=1 bin/rails server"
+
+    before = snapshot
+    run_generator %w[--development=puma]
+    assert_equal before, snapshot, "running it again changes nothing"
+  end
+
+  test "--development=puma appends the plugin to a config/puma.rb without Solid Queue" do
+    write("config/puma.rb", "threads 3, 3") # no final newline
+
+    run_generator %w[--development=puma]
+
+    assert_file "config/puma.rb", /\Athreads 3, 3\n\n# Run the Cabby server.*\n  plugin :cabby\n.*\nend\n\z/m
+  end
+
+  test "--development=puma without config/puma.rb says what to add" do
+    output = run_generator %w[--development=puma]
+
+    assert_no_file "config/puma.rb"
+    assert_includes output, %(plugin :cabby)
+    assert_includes output, %(cabby_command "#{COMMAND}")
+  end
+
+  test "--development=docker prints a Docker Compose snippet and writes no server files" do
+    output = run_generator %w[--development=docker]
+
+    snippet = output[/^services:\n.*?(?=\n\S|\z)/m]
+    compose = YAML.safe_load(snippet)
+    cabby = compose.dig("services", "cabby")
+
+    assert_equal "ghcr.io/danig2k/cabby:#{Cabby::Rails::SERVER_VERSION}", cabby["image"]
+    assert_equal ["8080:8080"], cabby["ports"]
+    assert_equal({ "CABBY_RPC_HOST" => "http://web:3000/_cabby", "CABBY_SECRET" => "$CABBY_SECRET",
+                   "CABBY_BROADCAST_ADAPTER" => "http", "CABBY_TURBO_STREAMS" => "true",
+                   "CABBY_HTTP_BROADCAST_PORT" => 8090 }, cabby["environment"])
+    assert_equal({ "CABBY_SECRET" => "$CABBY_SECRET", "CABBY_BROADCAST_URL" => "http://cabby:8090/_broadcast",
+                   "RAILS_DEVELOPMENT_HOSTS" => "web" }, compose.dig("services", "web", "environment"))
+    assert_no_file "bin/cabby"
+    assert_no_file "Procfile.dev"
+    assert_no_file ".gitignore"
+  end
+
+  test "--development=skip writes no server files and prints the command" do
+    output = run_generator %w[--development=skip]
+
+    assert_no_file "bin/cabby"
+    assert_no_file "Procfile.dev"
+    assert_includes output, COMMAND.delete_prefix("bin/")
+  end
+
+  test "another --development value is refused" do
+    err = capture(:stderr) { run_generator %w[--development=foreman] }
+
+    assert_match(/Expected '--development' to be one of bin, puma, docker, skip/, err)
+  end
+
+  test "without --development, an app with Procfile.dev gets the Procfile line" do
+    write("Procfile.dev", "web: bin/rails server\n")
+    write("config/puma.rb", PUMA)
+
+    run_generator
+
+    assert_file "Procfile.dev", %r{^cabby: bin/cabby }
+    assert_file "config/puma.rb", PUMA
+  end
+
+  test "without --development, an app with config/puma.rb only gets the Puma plugin" do
+    write("config/puma.rb", PUMA)
+
+    run_generator
+
+    assert_no_file "Procfile.dev"
+    assert_file "config/puma.rb", /plugin :cabby/
+  end
+
+  test "without --development, an app with neither gets the command to run" do
+    output = run_generator
+
+    assert_no_file "bin/cabby"
+    assert_includes output, COMMAND.delete_prefix("bin/")
+  end
+
+  test "on a terminal it asks, offering the default the app suggests" do
+    write("config/puma.rb", PUMA)
+    asked = nil
+    generator.define_singleton_method(:interactive?) { true }
+    generator.define_singleton_method(:ask) do |question, **options|
+      asked = [question, options]
+      "docker"
+    end
+
+    output = capture(:stdout) { generator.invoke_all }
+
+    assert_equal ["How should Cabby run in development?", { limited_to: %w[bin puma docker skip], default: "puma" }],
+                 asked
+    assert_includes output, "ghcr.io/danig2k/cabby"
+    assert_file "config/puma.rb", PUMA
+  end
+
+  test "an import map without a final newline gets the pin on a line of its own" do
+    write("config/importmap.rb", %(pin "application"))
+
+    run_generator
+
+    assert_file "config/importmap.rb", %(pin "application"\npin "@cabby/web", to: "cabby-web.min.js"\n)
+  end
+
   private
 
-  def write(path, content) = File.write(File.join(destination_root, path), content)
+  def write(path, content)
+    FileUtils.mkdir_p(File.dirname(File.join(destination_root, path)))
+    File.write(File.join(destination_root, path), content)
+  end
 
   def snapshot
     Dir[File.join(destination_root, "**/*")].select { |f| File.file?(f) }.sort.to_h { |f| [f, File.read(f)] }

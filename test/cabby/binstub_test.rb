@@ -2,11 +2,12 @@ require "test_helper"
 require "open3"
 require "tmpdir"
 require "cabby/server_binary"
+require "generators/cabby/setup/setup_generator"
 require "support/fake_releases"
 
 # bin/cabby, as cabby:setup writes it, run as a program.
 class BinstubTest < Minitest::Test
-  TEMPLATE = File.expand_path("../../lib/generators/cabby/setup/templates/bin/cabby", __dir__)
+  TEMPLATE = File.join(Cabby::Generators::SetupGenerator.source_root, "bin/cabby")
 
   def setup
     skip "no prebuilt server for this platform" unless Cabby::ServerBinary.new("", "0.5.8").target
