@@ -2,6 +2,7 @@ module ApplicationCable
   class Connection < ActionCable::Connection::Base
     identified_by :current_user, :tenant, :visit
     state_attr_accessor :token, :locale
+    attr_reader :greeting
 
     before_command { Events.record(:before_command, user: current_user&.id) }
 
@@ -20,6 +21,7 @@ module ApplicationCable
       self.visit = request.params[:visit]&.to_i
       self.token = cookies.encrypted[:token]
       self.locale = request.params[:locale] if request.params[:locale]
+      @greeting = "hello"
       logger.info "connected with tags"
       reject_unauthorized_connection unless current_user || request.params[:anonymous]
     end
