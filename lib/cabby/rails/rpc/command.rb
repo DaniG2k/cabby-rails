@@ -98,8 +98,7 @@ module Cabby
           return unless Compat.periodic_timers?(channel_class)
           return unless PERIODIC_WARNINGS.put_if_absent(channel_class.name, true).nil?
 
-          logger.warn("Cabby: #{channel_class.name} declares periodically timers, which are not run: " \
-                      "a channel instance lasts one RPC call.")
+          logger.warn("Cabby: #{channel_class.name}: #{Compatibility::PERIODIC_TIMERS}")
         end
 
         def answer(status, channel: nil, **fields)
