@@ -3,4 +3,5 @@ Rails.application.routes.draw do
 
   get "/login" => "sessions#create"
   get "/turbo" => "pages#turbo"
+  post "/messages" => "messages#create"
 end
