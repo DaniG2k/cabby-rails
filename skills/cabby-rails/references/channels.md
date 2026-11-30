@@ -89,6 +89,8 @@ kept per server node.
   `ArgumentError`. Define `user_presence_id` and `user_presence_info` in the channel (private
   is fine) to call it with no arguments; without an id it raises `ArgumentError`.
 - `leave_presence(id = user_presence_id)`.
+- A member the channel joined is the channel's: that client's own `join` and `leave` commands
+  change nothing (Cabby 0.5.9 and later). To let a user leave, call `leave_presence` in an action.
 - The id is sent as a string; sessions with the same id count once; `info` is any JSON.
 - The stream's subscribers, the member included, receive:
 

@@ -100,7 +100,10 @@ module Cabby
 
     def install
       unless @version.match?(VERSION_FORMAT)
-        raise Error, "#{@version.inspect} is not a Cabby version (such as 0.5.8, or 0.5 for the latest 0.5.x)"
+        pinned = Cabby::Rails::SERVER_VERSION
+        minor = pinned[/\A\d+\.\d+/]
+        raise Error, "#{@version.inspect} is not a Cabby version (such as #{pinned}, or #{minor} for the " \
+                     "latest #{minor}.x)"
       end
       raise Error, unsupported unless target
 

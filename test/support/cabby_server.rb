@@ -7,6 +7,9 @@ class CabbyServer < ChildProcess
     def bin = executable("CABBY_BIN", "cabby")
 
     def skip_message = missing("CABBY_BIN", "cabby")
+
+    # The server's version, as `cabby --version` prints it first.
+    def version = @version ||= IO.popen([bin, "--version"], &:read)[/\Acabby (\S+)/, 1]
   end
 
   attr_reader :broadcast_port

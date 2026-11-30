@@ -47,7 +47,7 @@ In development, `cabby:setup` sets the server up the way the app runs:
 |---|---|---|
 | `bin` | a `cabby:` line in `Procfile.dev`, `bin/cabby` | `bin/dev`; `foreman start -f Procfile.dev` when `bin/dev` does not run `Procfile.dev` (the generator says which) |
 | `puma` | `plugin :cabby` in `config/puma.rb`, `bin/cabby` | `CABBY_IN_PUMA=1 bin/rails server` |
-| `docker` | nothing: prints a Docker Compose snippet (`ghcr.io/danig2k/cabby:0.5.8`) | `docker compose up` |
+| `docker` | nothing: prints a Docker Compose snippet (`ghcr.io/danig2k/cabby:0.5.9`) | `docker compose up` |
 | `skip` | nothing: prints the command | `cabby ...` |
 
 Without the option it takes `bin` when the app has a `Procfile.dev`, else `puma` when it has a
@@ -61,9 +61,9 @@ bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broad
 which the server reads.
 
 **`bin/cabby`** runs the server with every argument it gets. Its first run downloads the server
-release this gem was tested with (0.5.8) into `bin/dist/` (git-ignored), checked against the
+release this gem was tested with (0.5.9) into `bin/dist/` (git-ignored), checked against the
 release's `SHA256SUMS`; later runs start offline. To pin another version, edit the line in
-`bin/cabby`: `"0.5.8"`, or `"0.5"` for the latest 0.5.x. A full version is downloaded from
+`bin/cabby`: `"0.5.9"`, or `"0.5"` for the latest 0.5.x. A full version is downloaded from
 the release's files on GitHub, with no API call and so no rate limit; `"0.5"` lists the
 repository's tags with `git ls-remote`. `CABBY_RELEASES_URL` replaces the repository address
 with a mirror that serves the same `releases/download/v<version>/<file>` paths. Prebuilt servers
@@ -253,7 +253,7 @@ rejects those subscriptions.
 ## The browser client
 
 The gem carries [`@cabby/web`](https://github.com/DaniG2k/cabby-web), Cabby's browser client
-(about 3 KB gzipped), as an asset. With import maps there is nothing to install:
+(about 3.6 KB gzipped), as an asset. With import maps there is nothing to install:
 `bin/rails g cabby:setup` adds the pin to `config/importmap.rb`.
 
 ```ruby
@@ -301,7 +301,7 @@ fetch("/messages", { method: "POST", headers: { "X-Socket-ID": cabby.sessionId ?
 ```
 
 Apps that bundle JavaScript (esbuild, Vite, webpack) install the client instead:
-`npm install github:DaniG2k/cabby-web#v0.1.0`. `@rails/actioncable` keeps working too.
+`npm install github:DaniG2k/cabby-web#v0.2.0`. `@rails/actioncable` keeps working too.
 
 ## Channels and state
 
@@ -348,6 +348,8 @@ end
 - `join_presence(stream, id:, info:)` and `leave_presence(id)` take their own values too.
   Sessions with the same id count once. The stream's subscribers get the `join` and `leave` events;
   the client's `presence` command lists the members.
+- A member the channel joined is the channel's: that client's own `join` and `leave` commands
+  change nothing (Cabby 0.5.9 and later). To let a user leave, call `leave_presence` in an action.
 - Unsubscribing leaves at once. A dropped connection leaves after `--presence_ttl` seconds (15).
   The server keeps a connected member alive only on the extended protocol (`@cabby/web`); with
   `@rails/actioncable` it drops one after the same time.
@@ -424,7 +426,7 @@ BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle exec rake    # Rails 8.0
 ```
 
 The browser client in `app/assets/javascripts/cabby-web.min.js` comes from a cabby-web checkout,
-built with `npm run build`: `bundle exec rake "client:vendor[../cabby-web,0.1.0]"` copies it and
+built with `npm run build`: `bundle exec rake "client:vendor[../cabby-web,0.2.0]"` copies it and
 records the version and commit in its first line.
 
 The end-to-end tests run a real `cabby` binary: the one on your `PATH`, or the one `CABBY_BIN`

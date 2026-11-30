@@ -42,6 +42,9 @@ class WsClient
   # A whisper carries its data as JSON, not as a string of JSON.
   def whisper(identifier, data) = send_json(command: "whisper", identifier: identifier, data: data)
 
+  # The client's own presence command, with the id and info it claims.
+  def join(identifier, id, info) = send_json(command: "join", identifier: identifier, presence: { id: id, info: info })
+
   def subscribe(identifier) = send_command("subscribe", identifier)
 
   def perform(identifier, action, data = {}) = send_command("message", identifier, data.merge(action: action))

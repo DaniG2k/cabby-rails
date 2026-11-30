@@ -13,7 +13,7 @@ module Cabby
       MOUNT = %(  mount Cabby::Rails::RPC => "/_cabby"\n).freeze
       PIN = %(pin "@cabby/web", to: "cabby-web.min.js"\n).freeze
       OWN_PIN = %r{^\s*pin\s+["']@cabby/web["']}
-      BUNDLER_INSTALL = "npm install github:DaniG2k/cabby-web#v0.1.0".freeze
+      BUNDLER_INSTALL = "npm install github:DaniG2k/cabby-web#v0.2.0".freeze
 
       DEVELOPMENT = %w[bin puma docker skip].freeze
       RPC_HOST = "http://localhost:3000/_cabby".freeze

@@ -10,6 +10,8 @@ class ChannelPresenceAndWhispersTest < ActiveSupport::TestCase
   TYPING = { channel: "WhisperChannel", room: "lobby", whisper: true }.to_json.freeze
   QUIET = { channel: "WhisperChannel", room: "lobby" }.to_json.freeze
   TTL = 2 # seconds; a connected member on the extended protocol is kept alive every TTL / 2
+  ALICE_AND_BOB = [{ "id" => "1", "info" => { "name" => "alice" } },
+                   { "id" => "2", "info" => { "name" => "bob" } }].freeze
 
   setup do
     skip CabbyServer.skip_message unless CabbyServer.bin
@@ -39,15 +41,27 @@ class ChannelPresenceAndWhispersTest < ActiveSupport::TestCase
     info = alice.receive
 
     assert_equal({ "type" => "info", "total" => 2 }, info["message"].except("records"))
-    records = info["message"]["records"].sort_by { |r| r["id"] }
-
-    assert_equal [{ "id" => "1", "info" => { "name" => "alice" } }, { "id" => "2", "info" => { "name" => "bob" } }],
-                 records
+    assert_equal ALICE_AND_BOB, records(info)
 
     bob.perform(ROOM, "leave")
 
     assert_equal left(2), alice.receive
     assert_equal left(2), bob.receive
+  end
+
+  test "a member the channel joined is not changed by the client's own join and leave" do
+    skip "needs Cabby 0.5.9 or later" if Gem::Version.new(CabbyServer.version) < Gem::Version.new("0.5.9")
+    alice = member(user_id: 1)
+    bob = member(user_id: 2)
+    alice.receive # bob's join
+
+    bob.send_command("leave", ROOM)
+    bob.join(ROOM, "2", { name: "someone else" })
+
+    assert_empty alice.drain, "nothing is announced"
+    alice.send_command("presence", ROOM)
+
+    assert_equal ALICE_AND_BOB, records(alice.receive)
   end
 
   test "a second session with the same id adds nobody, and leaving from it removes nobody" do
@@ -124,6 +138,9 @@ class ChannelPresenceAndWhispersTest < ActiveSupport::TestCase
     assert_equal joined(user_id, User::NAMES.fetch(user_id)), client.receive
     client
   end
+
+  # The members a `presence` answer lists, by id.
+  def records(answer) = answer["message"]["records"].sort_by { |record| record["id"] }
 
   def joined(id, name) = presence("type" => "join", "id" => id.to_s, "info" => { "name" => name })
 
