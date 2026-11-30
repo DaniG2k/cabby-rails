@@ -1,7 +1,7 @@
 require "digest"
 require "fileutils"
-require "json"
 require "net/http"
+require "open3"
 require "rbconfig"
 require "stringio"
 require "cabby/rails/version"
@@ -9,15 +9,18 @@ require "cabby/rails/version"
 module Cabby
   # The prebuilt Cabby server in a directory (bin/dist for bin/cabby): installed from Cabby's
   # GitHub releases when missing or of another version than the pinned one, and verified
-  # against the release's SHA256SUMS first. A pinned "0.5" takes the latest 0.5.x release and
-  # is satisfied by any installed 0.5.x. The Ruby standard library alone: bin/cabby loads this
-  # file, not Rails.
+  # against the release's SHA256SUMS first. A full version is downloaded from fixed addresses;
+  # a pinned "0.5" takes the latest 0.5.x tag of the repository (git ls-remote) and is
+  # satisfied by any installed 0.5.x. No API, so no rate limit. The Ruby standard library
+  # alone: bin/cabby loads this file, not Rails.
   class ServerBinary
     class Error < StandardError; end
 
-    # GitHub's API for the releases repository; CABBY_RELEASES_URL points elsewhere (a mirror
-    # that answers the same way, or tests).
-    RELEASES_URL = "https://api.github.com/repos/DaniG2k/cabby-releases".freeze
+    # The releases repository: files at <repository>/releases/download/v<version>/<file>, tags
+    # for git. CABBY_RELEASES_URL replaces it (a mirror that serves the same paths, or tests).
+    RELEASES_URL = "https://github.com/DaniG2k/cabby-releases".freeze
+    # The tag of a stable release; v0.6.0-rc.1 is not one.
+    STABLE_TAG = /\Av(\d+\.\d+\.\d+)\z/
     INSTALL_DOCS = "https://docs.cabbyhq.com/install".freeze
     VERSION_FORMAT = /\A\d+(\.\d+){0,2}\z/
     REDIRECTS = 5
@@ -26,18 +29,38 @@ module Cabby
     # so the server gets every argument and every signal.
     def self.exec(dir, version, args)
       path = new(dir, version).path
-      Kernel.exec(path, *args)
+      # [path, path]: the path is never read as a command line, even with no arguments.
+      Kernel.exec([path, path], *args)
     rescue Error, SystemCallError => e
       abort "bin/cabby: #{e.message}"
     end
 
-    def initialize(dir, version, platform: RbConfig::CONFIG.values_at("host_cpu", "host_os"), log: $stderr,
-                   releases_url: ENV.fetch("CABBY_RELEASES_URL", RELEASES_URL))
+    # The tags of a git repository, from `git ls-remote`.
+    def self.git_tags(repository)
+      output, status = Open3.capture2e({ "GIT_TERMINAL_PROMPT" => "0" }, "git", "ls-remote", "--tags", "--refs",
+                                       repository, stdin_data: "")
+      raise Error, cannot_list(output.strip.lines.last&.strip) unless status.success?
+
+      output.scan(%r{\trefs/tags/(.+)$}).flatten
+    rescue Errno::ENOENT
+      raise Error, cannot_list("git is not installed")
+    end
+
+    def self.cannot_list(why)
+      "could not list the Cabby releases (#{why}): pin a full version such as " \
+        "#{Cabby::Rails::SERVER_VERSION} in bin/cabby"
+    end
+    private_class_method :cannot_list
+
+    # `list_tags` takes the repository address and returns its tag names.
+    def initialize(dir, version, platform: RbConfig::CONFIG.values_at("host_cpu", "host_os"),
+                   releases_url: ENV.fetch("CABBY_RELEASES_URL", RELEASES_URL),
+                   list_tags: ServerBinary.method(:git_tags))
       @dir = dir
       @version = version.to_s
       @platform = platform
-      @log = log
       @releases_url = releases_url.delete_suffix("/")
+      @list_tags = list_tags
     end
 
     def executable = File.join(@dir, "cabby")
@@ -80,12 +103,11 @@ module Cabby
       end
       raise Error, unsupported unless target
 
-      release = find_release
-      version = version_of(release)
+      version = resolve
       archive = "cabby-#{version}-#{target}.tar.gz"
-      @log.puts "Installing Cabby #{version} (#{target}) in #{@dir}"
-      data = download(release, archive)
-      verify(archive, data, download(release, "SHA256SUMS"))
+      warn "Installing Cabby #{version} (#{target}) in #{@dir}"
+      data = download(version, archive)
+      verify(archive, data, download(version, "SHA256SUMS"))
       put(unpack(data))
     end
 
@@ -94,43 +116,31 @@ module Cabby
         "(#{INSTALL_DOCS}: the Docker image, or a build from source) and run `cabby` in place of bin/cabby."
     end
 
-    # The release of a full version, or the latest stable one a partial version starts.
-    def find_release
-      return get_json("/releases/tags/v#{@version}") if @version.count(".") == 2
+    # The full version, or the latest stable one a partial version starts.
+    def resolve
+      return @version if @version.count(".") == 2
 
-      stable = get_json("/releases?per_page=100").reject { |release| release["draft"] || release["prerelease"] }
-      stable.select { |release| matches?(version_of(release)) }
-            .max_by { |release| Gem::Version.new(version_of(release)) } or raise no_release
+      versions = @list_tags.call(@releases_url).filter_map { |tag| tag[STABLE_TAG, 1] }
+      versions.select { |version| matches?(version) }.max_by { |version| Gem::Version.new(version) } or
+        raise Error, "there is no Cabby release #{@version}"
     end
 
-    def version_of(release) = release.fetch("tag_name").delete_prefix("v")
+    def download(version, name)
+      response = fetch(URI("#{@releases_url}/releases/download/v#{version}/#{name}"))
+      raise Error, "there is no Cabby release #{version} (no #{name})" if response.is_a?(Net::HTTPNotFound)
 
-    def no_release = Error.new("there is no Cabby release #{@version}")
-
-    def get_json(path)
-      response = fetch(URI("#{@releases_url}#{path}"), "application/vnd.github+json")
-      raise no_release if response.is_a?(Net::HTTPNotFound)
-
-      JSON.parse(body(response))
-    rescue JSON::ParserError => e
-      raise Error, "#{@releases_url}#{path} is not a list of releases: #{e.message}"
-    end
-
-    def download(release, name)
-      asset = release.fetch("assets").find { |a| a["name"] == name } or
-        raise Error, "release #{release["tag_name"]} has no #{name}"
-      body(fetch(URI(asset.fetch("browser_download_url")), "application/octet-stream"))
+      body(response)
     end
 
     # The response to a GET, after the redirects GitHub answers downloads with.
-    def fetch(uri, accept, redirects = REDIRECTS)
-      request = Net::HTTP::Get.new(uri, "Accept" => accept, "User-Agent" => "cabby-rails/#{Cabby::Rails::VERSION}")
+    def fetch(uri, redirects = REDIRECTS)
+      request = Net::HTTP::Get.new(uri, "User-Agent" => "cabby-rails/#{Cabby::Rails::VERSION}")
       response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 10,
                                                      read_timeout: 60) { |http| http.request(request) }
       return response unless response.is_a?(Net::HTTPRedirection)
       raise Error, "too many redirects from #{uri}" if redirects.zero?
 
-      fetch(uri + response["location"], accept, redirects - 1)
+      fetch(uri + response["location"], redirects - 1)
     rescue SystemCallError, IOError, Timeout::Error, SocketError, OpenSSL::SSL::SSLError => e
       raise Error, "could not download #{uri}: #{e.message}"
     end
