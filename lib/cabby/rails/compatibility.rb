@@ -11,7 +11,8 @@ module Cabby
       def self.error(channel, message) = CompatibilityError.new("#{channel.class.name}: #{message}")
 
       module Streams
-        def stream_from(broadcasting, callback = nil, coder: nil, &)
+        # Other keywords go on unchanged to the stream_from below.
+        def stream_from(broadcasting, callback = nil, coder: nil, **, &)
           raise Compatibility.error(self, STREAM_CALLBACK) if callback || block_given?
           raise Compatibility.error(self, STREAM_CODER) unless coder.nil? || coder == ActiveSupport::JSON
 

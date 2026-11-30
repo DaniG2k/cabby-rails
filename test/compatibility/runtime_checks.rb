@@ -3,6 +3,19 @@
 require "test_helper"
 require "cabby/rails/compatibility"
 
+# Below the check, a stream_from that takes a keyword of its own, as an app's or a gem's might.
+module Whispering
+  def stream_from(broadcasting, callback = nil, whisper: false, **, &)
+    Events.record(:whisper, stream: broadcasting) if whisper
+    super(broadcasting, callback, **, &)
+  end
+end
+ActionCable::Channel::Base.include(Whispering)
+
+class WhisperChannel < ApplicationCable::Channel
+  def subscribed = stream_from("whispers", whisper: true)
+end
+
 # A value only the first call reads, and one only the last call sets: the same without Cabby.
 class OrderChannel < ApplicationCable::Channel
   def subscribed = transmit({ last_seen: @last_seen })
@@ -94,6 +107,16 @@ class OrderChannelChecksTest < ActionCable::Channel::TestCase
   end
 end
 
+class WhisperChannelChecksTest < ActionCable::Channel::TestCase
+  tests WhisperChannel
+
+  test "another keyword of stream_from passes the check" do
+    subscribe
+
+    assert_has_stream "whispers"
+  end
+end
+
 class ChatChannelChecksTest < ActionCable::Channel::TestCase
   tests ChatChannel
 
@@ -141,6 +164,14 @@ class RpcChecksTest < ActionDispatch::IntegrationTest
     answer = command("message", IVARS, identifiers: "{}", data: { action: "shout_room" })
 
     assert_equal RpcHelpers::STATUS[:success], answer["status"], answer["error_msg"]
+  end
+
+  test "another keyword of stream_from reaches the method below the check" do
+    answer = command("subscribe", identifier("WhisperChannel"), identifiers: "{}")
+
+    assert_equal RpcHelpers::STATUS[:success], answer["status"], answer["error_msg"]
+    assert_equal ["whispers"], answer["streams"]
+    assert_equal [{ event: "whisper", stream: "whispers" }], Events.named(:whisper)
   end
 
   test "Turbo's channel subscribes" do

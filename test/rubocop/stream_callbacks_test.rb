@@ -73,6 +73,8 @@ class StreamCallbacksCopTest < Minitest::Test
           stream_for room
           stream_or_reject_for room
           stream_from "chat", coder: coder # not known here
+          stream_from "chat", whisper: true
+          stream_for room, whisper: true, coder: ActiveSupport::JSON
           [1, 2].each { |n| stream_from "chat_\#{n}" }
         end
       end
