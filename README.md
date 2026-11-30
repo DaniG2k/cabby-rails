@@ -191,6 +191,34 @@ end
 `state_attr_accessor` works on connections too. Values are JSON; records are stored as GlobalIDs
 and loaded when read; a string always reads back as a string.
 
+Presence and whispers need no setup in the channel; presence needs a broker
+(`--broker=memory`).
+
+```ruby
+class ChatChannel < ApplicationCable::Channel
+  def subscribed
+    stream_from "chat_#{params[:room]}", whisper: true   # whispers reach the other subscribers
+    join_presence                                       # on the first stream of this call
+  end
+
+  def away = leave_presence
+
+  private
+
+  def user_presence_id = current_user.id                  # sent as a string
+  def user_presence_info = { name: current_user.name }    # JSON
+end
+```
+
+- `join_presence(stream, id:, info:)` and `leave_presence(id)` take their own values too.
+  Sessions with the same id count once. The stream's subscribers get the `join` and `leave` events;
+  the client's `presence` command lists the members.
+- Unsubscribing leaves at once. A dropped connection leaves after `--presence_ttl` seconds (15).
+  The server keeps a connected member alive only on the extended protocol (`@cabby/web`); with
+  `@rails/actioncable` it drops one after the same time.
+- One whisper stream per subscription: the last `whisper: true` wins, and stopping that stream
+  stops the whispers. Without `whisper: true` Cabby drops them.
+
 What does not run in this model: `periodically` timers (a channel lasts one call; the gem logs a
 warning once per channel class). Use a job instead.
 

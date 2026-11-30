@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Presence from a channel: `join_presence(stream = nil, id: user_presence_id, info: user_presence_info)`
+  and `leave_presence(id = user_presence_id)`, with `user_presence_id` and `user_presence_info`
+  defined by the app. The id is sent as a string. Needs a broker on the server.
+- Whispers on a channel's stream: `stream_from name, whisper: true` and
+  `stream_for record, whisper: true`. One whisper stream per subscription (the last one asked
+  for); stopping it stops the whispers.
+
 ## 0.2.1 (2026-11-29)
 
 - `bin/rails g cabby:setup` comments out the settings of the adapter it replaces in
