@@ -12,9 +12,10 @@ module ActionCable
         ::Cabby::Rails::RemoteConnections.install(server)
       end
 
-      # `payload` is already encoded by Action Cable, so it is sent as it is.
+      # `payload` is already encoded by Action Cable, so it is sent as it is; a client excluded
+      # with to_others:, exclude_socket: or broadcasting_to_others is skipped.
       def broadcast(channel, payload)
-        ::Cabby.broadcast(channel, payload)
+        ::Cabby.broadcast(channel, payload, exclude_socket: ::Cabby::Rails.excluded_socket)
       end
 
       def subscribe(_channel, _message_callback, success_callback = nil)
