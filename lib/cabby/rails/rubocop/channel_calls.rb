@@ -139,7 +139,7 @@ module RuboCop
           end
 
           def reads
-            @reads ||= of_type(:ivar).map { |n| n.children.first } + writes.reject(&:fresh).map(&:name) +
+            @reads ||= of_type(:ivar).map(&:name) + writes.reject(&:fresh).map(&:name) +
                        attribute_calls(:reader).map { |send| ivar(send) }
           end
 

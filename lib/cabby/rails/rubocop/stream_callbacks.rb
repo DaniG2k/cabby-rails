@@ -27,7 +27,7 @@ module RuboCop
         def_node_matcher :default_coder?, "(const (const {nil? cbase} :ActiveSupport) :JSON)"
 
         def on_send(node)
-          return unless own_call?(node) && in_channel?(node)
+          return unless channel_call?(node)
 
           _stream, callback, = node.arguments.reject(&:hash_type?)
           add_offense(callback, message: CALLBACK) if callback && !callback.nil_type?

@@ -21,7 +21,7 @@ module RuboCop
         RESTRICT_ON_SEND = %i[periodically].freeze
 
         def on_send(node)
-          add_offense(node) if own_call?(node) && in_channel?(node)
+          add_offense(node) if channel_call?(node)
         end
       end
     end

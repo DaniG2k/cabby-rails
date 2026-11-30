@@ -18,10 +18,11 @@ module RuboCop
           name == BASE || name.end_with?("Channel")
         end
 
-        # A call made in a channel's own body or methods, not in a class nested in it.
-        def in_channel?(node) = channel_class?(node.each_ancestor(:class).first)
+        # A method of the channel itself, called in its body or its methods (not in a class
+        # nested in it).
+        def channel_call?(node) = own_call?(node) && channel_class?(node.each_ancestor(:class).first)
 
-        # Sent to the channel itself: no receiver, or `self`.
+        # Sent to the instance or class itself: no receiver, or `self`.
         def own_call?(node) = node.receiver.nil? || node.receiver.self_type?
       end
     end
