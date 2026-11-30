@@ -1,4 +1,4 @@
-require "cabby/rails/compatibility/messages"
+require "cabby/rails/compatibility/rules"
 require "cabby/rails/compatibility/instance_variables"
 
 module Cabby
@@ -24,12 +24,12 @@ module Cabby
         def subscribe_to_channel
           raise Compatibility.error(self, PERIODIC_TIMERS) if RPC::Compat.periodic_timers?(self.class)
 
-          InstanceVariables.check(self) { super }
+          InstanceVariables.check(self, FIRST_CALL) { super }
         end
 
-        def perform_action(data) = InstanceVariables.check(self) { super }
+        def perform_action(data) = InstanceVariables.check(self, :action) { super }
 
-        def unsubscribe_from_channel = InstanceVariables.check(self) { super }
+        def unsubscribe_from_channel = InstanceVariables.check(self, LAST_CALL) { super }
       end
     end
   end

@@ -8,7 +8,9 @@ module Cabby
       # Cabby each call has a new instance, so a value the app sets in one call is gone in the
       # next. Around each call this notes what the app's code sets; a channel kept for several
       # calls (as in a channel test) loses those values, as it would on Cabby; and a call whose
-      # methods read a value an earlier call set, without setting it themselves, raises.
+      # methods read a value an earlier call set, without setting it themselves, raises. As in
+      # the cop, subscribe's reads are not checked and unsubscribe's values are not noted: no
+      # call of the subscription runs before the one or after the other.
       #
       # Reads are found in the bytecode of the channel's methods the call ran. Callback blocks
       # are not methods: what they set is noted, what they read is not checked.
@@ -19,13 +21,14 @@ module Cabby
 
         module_function
 
-        def check(channel, &)
+        # `call` is FIRST_CALL, LAST_CALL or another name, for an action.
+        def check(channel, call, &)
           earlier = SET.compute_if_absent(channel.class.name) { Concurrent::Set.new }
           earlier.each { |name| channel.remove_instance_variable(name) if channel.instance_variable_defined?(name) }
-          watch(channel, earlier, &)
+          watch(channel, call, earlier, &)
         end
 
-        def watch(channel, earlier, &)
+        def watch(channel, call, earlier, &)
           before = channel.instance_variables
           ran = []
           trace = TracePoint.new(:call) do |tp|
@@ -33,8 +36,8 @@ module Cabby
           end
           trace.enable(target_thread: Thread.current, &)
         ensure
-          earlier.merge(channel.instance_variables - before - framework)
-          method, name = lost_value(channel, ran, earlier)
+          earlier.merge(channel.instance_variables - before - framework) if Compatibility.sets_for_later_calls?(call)
+          method, name = lost_value(channel, ran, earlier) if Compatibility.reads_earlier_calls?(call)
           if name
             raise CompatibilityError, "#{channel.class.name}##{method.name} reads #{name}, " \
                                       "which an earlier call set: #{STATE_HINT}"

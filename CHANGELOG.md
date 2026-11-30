@@ -18,7 +18,7 @@
 - The `X-Socket-ID` header of an HTTP request is `Cabby::Rails.current_sid` while the app
   handles it (a Rack middleware the gem adds). Jobs do not carry it.
 - Opt-in checks for channel code that does not work when each call has a new channel instance:
-  instance variables set in one call and read in another, `periodically` timers, and
+  instance variables set in one call and read in a later one, `periodically` timers, and
   `stream_from`/`stream_for` with a callback or a coder other than `ActiveSupport::JSON`.
   - RuboCop cops `Cabby/InstanceVariables`, `Cabby/PeriodicTimers` and `Cabby/StreamCallbacks`:
     `rubocop -r cabby/rails/rubocop --only Cabby`, or `require:` in `.rubocop.yml`. RuboCop is

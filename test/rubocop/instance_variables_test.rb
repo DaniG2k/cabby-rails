@@ -134,6 +134,77 @@ class InstanceVariablesCopTest < Minitest::Test
     RUBY
   end
 
+  def test_set_in_an_action_and_read_in_unsubscribed
+    assert_offense(<<~RUBY)
+      class ChatChannel < ApplicationCable::Channel
+        def join(data)
+          @nickname = data["nickname"]
+          ^^^^^^^^^ Cabby/InstanceVariables: `@nickname` is set here and read in `unsubscribed`, a later call, where it is nil: a channel instance lasts one RPC call. Use `state_attr_accessor`.
+        end
+
+        def unsubscribed
+          broadcast_to(room, left: @nickname)
+        end
+      end
+    RUBY
+  end
+
+  def test_nothing_runs_before_subscribe
+    assert_no_offenses(<<~RUBY)
+      class PresenceChannel < ApplicationCable::Channel
+        before_subscribe { transmit({ seen: @last_seen }) }
+
+        def subscribed
+          transmit({ last_seen: @last_seen })
+        end
+
+        def seen
+          @last_seen = Time.current
+        end
+      end
+    RUBY
+  end
+
+  def test_nothing_runs_after_unsubscribe
+    assert_no_offenses(<<~RUBY)
+      class ChatChannel < ApplicationCable::Channel
+        after_unsubscribe { @gone = true }
+
+        def speak(data)
+          transmit({ text: data["text"] }) unless @closed || @gone
+        end
+
+        def unsubscribed
+          @closed = true
+          close_room
+        end
+
+        private
+
+        def close_room = @room_closed = true
+      end
+    RUBY
+  end
+
+  def test_a_helper_unsubscribe_shares_with_an_action
+    assert_offense(<<~RUBY)
+      class ChatChannel < ApplicationCable::Channel
+        def close = close_room
+
+        def unsubscribed = close_room
+
+        def speak
+          transmit({ closed: @room_closed })
+        end
+
+        private
+
+        def close_room = @room_closed = true
+                         ^^^^^^^^^^^^ Cabby/InstanceVariables: `@room_closed` is set here and read in `speak`, a later call, where it is nil: a channel instance lasts one RPC call. Use `state_attr_accessor`.
+      end
+    RUBY
+  end
+
   def test_set_and_read_in_one_call
     assert_no_offenses(<<~RUBY)
       class ChatChannel < ApplicationCable::Channel

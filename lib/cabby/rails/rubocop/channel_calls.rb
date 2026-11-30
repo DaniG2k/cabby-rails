@@ -4,11 +4,14 @@ module RuboCop
       # The calls a channel answers, each one RPC call on a new instance: subscribe (`subscribed`
       # and its callbacks), unsubscribe (likewise) and each public method, an action. A call runs
       # the channel's own methods it reaches, and `initialize`. Methods no call reaches (a
-      # `rescue_from` handler, a timer) are left out, so what they do is not judged.
+      # `rescue_from` handler, a timer) are left out, so what they do is not judged. Subscribe is
+      # a subscription's first call and unsubscribe its last: what subscribe reads, and what
+      # unsubscribe sets, is the same without Cabby.
       class ChannelCalls
+        RULES = ::Cabby::Rails::Compatibility
         CALLBACKS = {
-          subscribed: %i[before_subscribe after_subscribe on_subscribe],
-          unsubscribed: %i[before_unsubscribe after_unsubscribe on_unsubscribe]
+          RULES::FIRST_CALL => %i[before_subscribe after_subscribe on_subscribe],
+          RULES::LAST_CALL => %i[before_unsubscribe after_unsubscribe on_unsubscribe]
         }.freeze
         ATTRIBUTES = { attr_reader: %i[reader], attr_writer: %i[writer], attr_accessor: %i[reader writer] }.freeze
         VISIBILITIES = %i[public protected private].freeze
@@ -24,15 +27,15 @@ module RuboCop
           nodes.reduce(:public) { |visibility, node| scan(node, visibility) }
         end
 
-        # Each value one call sets and another call reads without setting it: yields where it is
+        # Each value a call sets and a later call reads without setting it: yields where it is
         # set, the instance variable and the call that reads it, once per place.
         def each_lost_value
           reported = Set.new
           reaches = calls.transform_values { |nodes| reach(nodes) }
-          everywhere = reaches.values.reduce(Set.new, :|)
-          reaches.each do |call, reached|
+          setting = reaches.select { |call, _| RULES.sets_for_later_calls?(call) }.values.reduce(Set.new, :|)
+          reaches.select { |call, _| RULES.reads_earlier_calls?(call) }.each do |call, reached|
             lost = lost_in(reached)
-            (everywhere - reached).flat_map(&:writes).each do |write|
+            (setting - reached).flat_map(&:writes).each do |write|
               next unless lost.include?(write.name) && reported.add?(write.location)
 
               yield write.location, write.name, call

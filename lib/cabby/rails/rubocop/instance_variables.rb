@@ -1,7 +1,7 @@
 module RuboCop
   module Cop
     module Cabby
-      # Checks for instance variables a channel sets in one call and reads in another: each
+      # Checks for instance variables a channel sets in one call and reads in a later one: each
       # command is one RPC call on a new channel instance, so the value is gone. A value set and
       # read in the same call works (memoizing with `||=` included) and is not flagged.
       #

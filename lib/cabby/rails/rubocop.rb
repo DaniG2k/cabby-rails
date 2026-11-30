@@ -6,7 +6,7 @@
 # or `require: [cabby/rails/rubocop]` in .rubocop.yml. For development only: the gem does not
 # load RuboCop.
 require "rubocop"
-require "cabby/rails/compatibility/messages"
+require "cabby/rails/compatibility/rules"
 require "cabby/rails/rubocop/channel_class"
 require "cabby/rails/rubocop/periodic_timers"
 require "cabby/rails/rubocop/stream_callbacks"

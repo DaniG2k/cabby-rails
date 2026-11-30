@@ -103,7 +103,7 @@ end
 require "cabby/rails/rpc/metadata"
 require "cabby/rails/rpc/log_tags"
 require "cabby/rails/rpc/compat"
-require "cabby/rails/compatibility/messages"
+require "cabby/rails/compatibility/rules"
 require "cabby/rails/rpc/socket"
 require "cabby/rails/rpc/server"
 require "cabby/rails/rpc/rack_env"

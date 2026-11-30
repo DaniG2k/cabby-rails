@@ -3,6 +3,17 @@
 require "test_helper"
 require "cabby/rails/compatibility"
 
+# A value only the first call reads, and one only the last call sets: the same without Cabby.
+class OrderChannel < ApplicationCable::Channel
+  def subscribed = transmit({ last_seen: @last_seen })
+
+  def seen = @last_seen = 1
+
+  def speak = transmit({ closed: @closed })
+
+  def unsubscribed = @closed = true
+end
+
 # Action Cable's own channel tests, which keep one instance for several calls.
 class TickerChannelChecksTest < ActionCable::Channel::TestCase
   tests TickerChannel
@@ -59,6 +70,27 @@ class InstanceVariableChannelChecksTest < ActionCable::Channel::TestCase
     shouted = { "room" => "LOBBY", "again" => "LOBBY" }
 
     assert_equal [shouted, shouted, { "count" => 1 }, { "count" => 1 }], transmissions.drop(1)
+  end
+end
+
+class OrderChannelChecksTest < ActionCable::Channel::TestCase
+  tests OrderChannel
+
+  test "what an action sets, a later subscribe reads as nil, as without Cabby" do
+    subscribe
+    perform :seen
+    subscribe
+
+    assert_equal({ "last_seen" => nil }, transmissions.last)
+  end
+
+  test "what unsubscribe sets, no later call of the subscription reads" do
+    subscribe
+    unsubscribe
+    subscribe
+    perform :speak
+
+    assert_equal({ "closed" => nil }, transmissions.last)
   end
 end
 

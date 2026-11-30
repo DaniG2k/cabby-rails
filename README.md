@@ -310,7 +310,7 @@ end
 
 What does not work in this model, each call having a new instance:
 
-- an instance variable set in one call and read in another, where it is nil: use
+- an instance variable set in one call and read in a later one, where it is nil: use
   `state_attr_accessor`. Set and read in the same call, it works (`@room ||= ...` included);
 - `periodically` timers (the gem logs a warning once per channel class): use a job;
 - `stream_from` and `stream_for` with a block, a callback, or a coder other than
