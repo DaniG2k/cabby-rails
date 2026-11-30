@@ -173,6 +173,10 @@ Rack endpoint sees it, and it ends with the request. Inside an RPC call, the ses
 one Cabby sent. With no session id, `to_others: true` reaches everyone. The options are accepted
 with any adapter (the `test` adapter too); only `adapter: cabby` acts on them.
 
+The id names one connection, the `@cabby/web` client's, and what is skipped is that client's own
+subscriptions. A `turbo_stream_from` tag subscribes through Turbo's own connection, which has no
+id to send: a Turbo broadcast still reaches the page that made the request there.
+
 The exclusion applies when a broadcast is delivered. A client that reconnects and asks for the
 messages it missed gets them from the server's history, the one it was left out of included: give
 messages an id, so the page can tell one it already shows.

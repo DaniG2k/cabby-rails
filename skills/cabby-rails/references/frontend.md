@@ -96,3 +96,7 @@ document.addEventListener("turbo:before-fetch-request", (event) => {
 // the page's own fetch calls
 fetch("/messages", { method: "POST", headers: { "X-Socket-ID": cabby.sessionId ?? "" }, body });
 ```
+
+The id names this client's connection, so what is skipped is this client's own subscriptions. A
+`turbo_stream_from` tag subscribes through Turbo's own connection, which has no id to send: a
+Turbo broadcast still reaches the page that made the request there.
