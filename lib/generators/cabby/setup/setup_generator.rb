@@ -17,6 +17,8 @@ module Cabby
 
       DEVELOPMENT = %w[bin puma docker skip].freeze
       RPC_HOST = "http://localhost:3000/_cabby".freeze
+      BINSTUB = "bin/cabby".freeze
+      PUMA_START = "CABBY_IN_PUMA=1 bin/rails server".freeze
       GITIGNORE = "/bin/dist/\n".freeze
       OWN_GITIGNORE = %r{^/?bin/dist/?$}
       # A Procfile process that runs the server.
@@ -103,13 +105,11 @@ module Cabby
       # --development, or the default this app suggests; asked only on a terminal, so a script
       # never waits for an answer.
       def development
-        @development ||= options[:development] ||
-                         if interactive?
-                           ask("How should Cabby run in development?", limited_to: DEVELOPMENT,
-                                                                       default: default_development)
-                         else
-                           default_development
-                         end
+        @development ||= options[:development] || (interactive? ? ask_development : default_development)
+      end
+
+      def ask_development
+        ask("How should Cabby run in development?", limited_to: DEVELOPMENT, default: default_development)
       end
 
       def default_development
@@ -123,9 +123,8 @@ module Cabby
 
       def add_to_procfile
         install_the_binstub
-        @procfile_created = !app_file("Procfile.dev")
-        append_line "Procfile.dev", "cabby: #{cabby_command("bin/cabby")}\n", present: PROCFILE_SERVER,
-                                                                              initial: "web: bin/rails server\n"
+        append_line "Procfile.dev", "cabby: #{cabby_command}\n",
+                    present: PROCFILE_SERVER, initial: "web: bin/rails server\n"
       end
 
       def add_the_puma_plugin
@@ -144,17 +143,17 @@ module Cabby
 
       # bin/cabby installs the server in bin/dist, which stays out of the repository.
       def install_the_binstub
-        copy_file "bin/cabby", skip: true
-        chmod "bin/cabby", 0o755, verbose: false
+        copy_file BINSTUB, skip: true
+        chmod BINSTUB, 0o755, verbose: false
         append_line ".gitignore", GITIGNORE, present: OWN_GITIGNORE
       end
 
       def puma_plugin
         <<~RUBY
-          # Run the Cabby server with Puma in development: CABBY_IN_PUMA=1 bin/rails server
+          # Run the Cabby server with Puma in development: #{PUMA_START}
           if ENV["CABBY_IN_PUMA"]
             plugin :cabby
-            cabby_command "#{cabby_command("bin/cabby")}"
+            cabby_command "#{cabby_command}"
           end
         RUBY
       end
@@ -168,9 +167,9 @@ module Cabby
 
           "Start the server with the app: foreman start -f Procfile.dev\n(bin/dev does not run Procfile.dev here)."
         when "puma"
-          return "Start the app with the server: CABBY_IN_PUMA=1 bin/rails server" unless @puma_instructions
+          return "Start the app with the server: #{PUMA_START}" unless @puma_instructions
 
-          "Add to config/puma.rb, then start the app with CABBY_IN_PUMA=1 bin/rails server:\n#{puma_plugin}"
+          "Add to config/puma.rb, then start the app with #{PUMA_START}:\n#{puma_plugin}"
         when "docker" then "Start the server with the app: docker compose up (the services above)."
         else "Start the server next to the app:\n  #{cabby_command}"
         end
@@ -185,7 +184,9 @@ module Cabby
       end
 
       # On port 8080 whatever PORT says: bin/dev gives each process a PORT, and the server reads it.
-      def cabby_command(executable = "cabby")
+      # Through bin/cabby where the generator wrote it.
+      def cabby_command
+        executable = %w[bin puma].include?(development) ? BINSTUB : "cabby"
         flags = server_settings(RPC_HOST).merge(port: 8080).map do |name, value|
           value == true ? "--#{name}" : "--#{name}=#{value}"
         end

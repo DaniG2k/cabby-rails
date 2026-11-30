@@ -81,7 +81,7 @@ module Cabby
       raise Error, unsupported unless target
 
       release = find_release
-      version = release.fetch("tag_name").delete_prefix("v")
+      version = version_of(release)
       archive = "cabby-#{version}-#{target}.tar.gz"
       @log.puts "Installing Cabby #{version} (#{target}) in #{@dir}"
       data = download(release, archive)
@@ -99,9 +99,11 @@ module Cabby
       return get_json("/releases/tags/v#{@version}") if @version.count(".") == 2
 
       stable = get_json("/releases?per_page=100").reject { |release| release["draft"] || release["prerelease"] }
-      stable.select { |release| matches?(release["tag_name"].delete_prefix("v")) }
-            .max_by { |release| Gem::Version.new(release["tag_name"].delete_prefix("v")) } or raise no_release
+      stable.select { |release| matches?(version_of(release)) }
+            .max_by { |release| Gem::Version.new(version_of(release)) } or raise no_release
     end
+
+    def version_of(release) = release.fetch("tag_name").delete_prefix("v")
 
     def no_release = Error.new("there is no Cabby release #{@version}")
 
