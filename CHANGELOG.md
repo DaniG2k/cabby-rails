@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-11-30)
 
-The server runs in development with no manual install.
+The server runs in development with no manual install, and Rails channels get presence,
+whispers, tokens and broadcasts to everyone but the sender. The bundled browser client is
+`@cabby/web` 0.2.0, and `bin/cabby` installs Cabby 0.5.9.
 
 - `bin/cabby` runs the Cabby server, installed in `bin/dist/` on its first run: the version
   this gem was tested with (0.5.9) unless the binstub pins another (`"0.5"` takes the latest
@@ -26,7 +28,9 @@ The server runs in development with no manual install.
   final newline.
 - Presence from a channel: `join_presence(stream = nil, id: user_presence_id, info: user_presence_info)`
   and `leave_presence(id = user_presence_id)`, with `user_presence_id` and `user_presence_info`
-  defined by the app. The id is sent as a string. Needs a broker on the server.
+  defined by the app. The id is sent as a string. Needs a broker on the server. With Cabby 0.5.9
+  and later, a member the channel joined is not changed by the client's own `join` and `leave`
+  commands.
 - Whispers on a channel's stream: `stream_from name, whisper: true` and
   `stream_for record, whisper: true`. One whisper stream per subscription (the last one asked
   for); stopping it stops the whispers.
@@ -49,6 +53,8 @@ The server runs in development with no manual install.
     code raise `Cabby::CompatibilityError` where it runs, on Cabby and in Action Cable's channel
     tests.
 - The `periodically` warning, still logged without the checks, says what the checks say.
+- The browser client that ships with the gem is `@cabby/web` 0.2.0: a message that arrives
+  after a later one of its stream is delivered, `refreshToken` and `tokenFromPage()`.
 - An agent skill ships with the gem, `skills/cabby-rails` in the agent skills format: setting up
   an app, channels, presence and whispers, broadcasting, tokens, Turbo and the browser client,
   deploying with Kamal, testing, troubleshooting by symptom with the log line to look for, and a
