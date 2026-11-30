@@ -49,6 +49,11 @@ The server runs in development with no manual install.
     code raise `Cabby::CompatibilityError` where it runs, on Cabby and in Action Cable's channel
     tests.
 - The `periodically` warning, still logged without the checks, says what the checks say.
+- An agent skill ships with the gem, `skills/cabby-rails` in the agent skills format: setting up
+  an app, channels, presence and whispers, broadcasting, tokens, Turbo and the browser client,
+  deploying with Kamal, testing, troubleshooting by symptom with the log line to look for, and a
+  check to run in development (`scripts/watch.mjs` waits for a broadcast). Tests keep its flags,
+  constants, methods, settings, messages and versions true to the gem and the server.
 
 ## 0.2.1 (2026-11-29)
 

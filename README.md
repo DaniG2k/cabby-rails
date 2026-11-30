@@ -45,7 +45,7 @@ In development, `cabby:setup` sets the server up the way the app runs:
 
 | `--development` | Writes | Start with |
 |---|---|---|
-| `bin` | a `cabby:` line in `Procfile.dev`, `bin/cabby` | `bin/dev` |
+| `bin` | a `cabby:` line in `Procfile.dev`, `bin/cabby` | `bin/dev`; `foreman start -f Procfile.dev` when `bin/dev` does not run `Procfile.dev` (the generator says which) |
 | `puma` | `plugin :cabby` in `config/puma.rb`, `bin/cabby` | `CABBY_IN_PUMA=1 bin/rails server` |
 | `docker` | nothing: prints a Docker Compose snippet (`ghcr.io/danig2k/cabby:0.5.8`) | `docker compose up` |
 | `skip` | nothing: prints the command | `cabby ...` |
@@ -398,6 +398,23 @@ Run two processes: the app, and `cabby` next to it.
   `--turbo_streams` with Turbo and the `--broadcast_adapter` you use.
 - `CABBY_URL=wss://<the public address of cabby>/cable` in the app, so pages point at Cabby.
 - Cabby's health check is `GET /health`.
+
+## Agent skill
+
+The gem carries a skill for coding agents that work on an app using it, in the
+[agent skills](https://agentskills.io/specification) format: `skills/cabby-rails/SKILL.md` and the
+reference files it points to (setup, channels, broadcasting, tokens, Turbo and the browser
+client, deploying, testing, troubleshooting, and a check to run in development).
+
+Install it into the app with the [`skills`](https://skills.sh) command line, from the installed
+gem so that it matches the gem's version (`--copy`, as the gem's folder changes with each
+version; run it again after an update):
+
+```sh
+npx skills add "$(bundle info cabby-rails --path)" --skill cabby-rails --copy
+```
+
+Or point the agent at the file: `"$(bundle info cabby-rails --path)/skills/cabby-rails/SKILL.md"`.
 
 ## Development
 
