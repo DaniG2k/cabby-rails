@@ -29,6 +29,7 @@ module Cabby
           @encoded = encoded.is_a?(Hash) ? encoded.to_h { |k, v| [k.to_s, v.to_s] } : {}
           @values = {}
           @read_as = {}
+          @raw = {}
         end
 
         def read(key)
@@ -45,12 +46,21 @@ module Cabby
           @values[key] = value
         end
 
+        # A key the server reads itself, such as a channel's whisper stream: a plain string,
+        # not JSON; "" for none.
+        def read_raw(key) = @raw.fetch(key) { @encoded.fetch(key, "") }
+
+        def write_raw(key, value)
+          @raw[key] = value.to_s
+        end
+
         # Only what differs from what the server sent, so unrelated keys are left alone.
         def changes
-          @values.each_with_object({}) do |(key, value), changed|
+          changed = @values.each_with_object({}) do |(key, value), result|
             encoded = encode(value)
-            changed[key] = encoded unless encoded == @read_as.fetch(key) { @encoded.fetch(key, "") }
+            result[key] = encoded unless encoded == @read_as.fetch(key) { @encoded.fetch(key, "") }
           end
+          changed.merge(@raw.reject { |key, value| value == @encoded.fetch(key, "") })
         end
 
         private
