@@ -108,8 +108,9 @@ module Cabby
             status: status, disconnect: socket.closed?, stop_streams: pubsub.stop_all?,
             streams: pubsub.streams, stopped_streams: pubsub.stopped_streams,
             transmissions: socket.transmissions, error_msg: "",
-            env: { cstate: connection.cabby_state.changes, istate: channel ? channel.cabby_state.changes : {} }
-          }.merge(fields)
+            env: { cstate: connection.cabby_state.changes, istate: channel ? channel.cabby_state.changes : {} },
+            presence: channel&.cabby_presence # left out when the call neither joined nor left
+          }.compact.merge(fields)
         end
 
         def error(message)

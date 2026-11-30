@@ -19,6 +19,13 @@ module Cabby
         def rejected?(channel) = channel.send(:subscription_rejected?) ? true : false
 
         def periodic_timers?(channel_class) = channel_class.periodic_timers.any?
+
+        # The names of the streams the channel instance started, in order: Action Cable keeps
+        # them as a Hash of name to handler, its channel test stub as an Array of names.
+        def streams(channel)
+          streams = channel.send(:streams)
+          streams.is_a?(Hash) ? streams.keys : streams
+        end
       end
     end
   end
