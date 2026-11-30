@@ -55,9 +55,51 @@ The generator:
   module to write, imported as `import "./cabby"`;
 - changes nothing when run again.
 
+### `since`: the broadcasts made before the page subscribed
+
+After `cabby:client`, `turbo_stream_from` can render `since` (whole unix seconds, floored): the
+element's first subscribe asks the server for what was broadcast to its stream since then, so a
+broadcast made between the render and the subscribe is applied, once. The attribute is for the
+browser client's element.
+
+| Write | Renders |
+|---|---|
+| `turbo_streams_since: true` in `config/cabby.yml` (or `CABBY_TURBO_STREAMS_SINCE=true`) | `since` = the time of the render on every `turbo_stream_from`; off by default |
+| `turbo_stream_from @room, since: true` | the time of the render, whatever the setting |
+| `turbo_stream_from @room, since: false` | no `since`, whatever the setting |
+| `turbo_stream_from @room, since: @loaded_at` | a `Time` or unix seconds of the app's own |
+
+Without `since` the tag is turbo-rails' own. Before turning the setting on:
+
+- The server needs a broker (`--broker=memory`, or the SQLite, Redis, NATS or PostgreSQL one).
+  Without one each page load ends with `cabby:history` `{ ok: false, initial: true }` and a
+  server warning per subscribe ([troubleshooting.md](troubleshooting.md)); live broadcasts still
+  arrive.
+- Keep `turbo_stream_from` outside `cache` blocks: a cached tag keeps the `since` of the time the
+  fragment was rendered.
+- The app's clock and the server's are compared: keep both on NTP (a clock ahead of the server's
+  loses the broadcasts of the difference).
+- Whole seconds repeat the broadcasts of the render's second: Turbo drops a repeated `append` or
+  `prepend` whose element id is already in the target (`dom_id` partials), other actions may
+  apply twice. The client's README lists the rest:
+  <https://github.com/DaniG2k/cabby-web/blob/v0.4.0/README.md#server-rendered-pages-since>.
+
+A Turbo Drive visit between pages with the same stream gets the broadcasts made while the next
+page was on its way. Each element dispatches `cabby:history` (it bubbles) with `detail`
+`{ ok, initial }`; `initial: true` is the answer to the `since` request. React without a loop:
+
+```js
+document.addEventListener("cabby:history", ({ detail }) => {
+  if (!detail.ok && !detail.initial) location.reload();   // a failed catch-up after a reconnect only
+});
+```
+
+A failed `initial` request fails again after a reload (no broker): fetch the page and replace the
+list instead, as the README shows.
+
 ## `@cabby/web`
 
-The gem carries Cabby's browser client, `@cabby/web` 0.3.0, as assets
+The gem carries Cabby's browser client, `@cabby/web` 0.4.0, as assets
 (`app/assets/javascripts/cabby-web.min.js` and `cabby-web-turbo.min.js`; their first lines name
 the version). With import maps, `bin/rails g cabby:setup` pins it, and there is nothing to
 install. An app with a JavaScript bundler installs it with the `npm install` command the

@@ -115,4 +115,5 @@ Settings agents change most:
 | `url` | The browsers' WebSocket URL (`ws://localhost:8080/cable` in the generated development section); given to Action Cable unless the app sets `config.action_cable.url` |
 | `broadcast_adapter`, `broadcast_url` | How broadcasts reach the server ([broadcasting.md](broadcasting.md)) |
 | `turbo_streams` | `false` leaves Turbo's key alone ([frontend.md](frontend.md)) |
+| `turbo_streams_since` | `true`: `turbo_stream_from` renders `since`, the page catches up from its render; needs `cabby:client` and a broker ([frontend.md](frontend.md)) |
 | `jwt_ttl`, `jwt_param`, `jwt_secret` | Tokens ([identification.md](identification.md)) |

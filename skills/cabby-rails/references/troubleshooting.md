@@ -144,6 +144,17 @@ The server not running at all gives the same `failed:` line.
 - The broadcast is made in a job (`broadcast_*_later_to`, `broadcasts_to`): jobs do not carry the
   session id ([broadcasting.md](broadcasting.md)).
 
+### A warning for each Turbo subscribe, and `cabby:history` `{ ok: false, initial: true }`
+
+```cabby-log
+WRN couldn't retrieve history ... identifier=... error=...
+```
+
+The error is `"history not supported"`. `turbo_streams_since` (or `since:` on `turbo_stream_from`) is on and the server has no broker:
+each first subscribe asks for history the server cannot keep. Start the server with a broker
+(`--broker=memory`, for example) or turn the setting off ([frontend.md](frontend.md)). Live
+broadcasts are not affected.
+
 ### `Cabby::ConfigurationError` at boot or at the first broadcast
 
 | Message starts with | Fix |

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+A server-rendered page gets the Turbo Stream broadcasts made between its render and its
+subscribe. The bundled browser client is `@cabby/web` 0.4.0.
+
+- `turbo_stream_from` renders `since` (whole unix seconds, floored) when the new
+  `turbo_streams_since` setting is on (`CABBY_TURBO_STREAMS_SINCE`; off by default), or per call:
+  `since: true` (the time of the render), `since: false`, or a `Time` or unix seconds of the app's
+  own. The browser client's element (`cabby:client`) then asks the server for what was
+  broadcast to its stream since then, also across Turbo Drive visits. Without `since` the tag is
+  turbo-rails' own. The server needs a broker: without one each first request is refused
+  (`cabby:history` `{ ok: false, initial: true }`, a warning in the server's log).
+- `cabby:client` and the generated `config/cabby.yml` mention the setting; a module written by
+  `cabby:client` in 0.4.0 is still the one it writes.
+- README and skill: the setting and the option, the `cabby:history` event and two ways to react
+  to a failed catch-up without a loop, the broker, cached fragments and the two clocks.
+- The bundled browser client is `@cabby/web` 0.4.0: `since` on `<turbo-cable-stream-source>`,
+  the `cabby:history` event, and `since` for the client's own subscriptions.
+
 ## 0.4.0 (2026-11-30)
 
 Turbo Streams run on the browser client: one connection, Turbo Stream actions recovered after a

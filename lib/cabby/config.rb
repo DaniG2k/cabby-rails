@@ -26,6 +26,7 @@ module Cabby
       jwt_param: [%w[CABBY_JWT_PARAM], "jid", :string],
       jwt_ttl: [%w[CABBY_JWT_TTL], DEFAULT_JWT_TTL, :integer],
       turbo_streams: [%w[CABBY_TURBO_STREAMS], true, :boolean],
+      turbo_streams_since: [%w[CABBY_TURBO_STREAMS_SINCE], false, :boolean],
       url: [%w[CABBY_URL], nil, :string],
       broadcast_adapter: [%w[CABBY_BROADCAST_ADAPTER], "http", :adapter],
       broadcast_url: [%w[CABBY_BROADCAST_URL], nil, :string],

@@ -10,6 +10,11 @@ default: &default
   # How the app sends broadcasts to the server: http, postgres, redisx, redis or nats.
   # broadcast_adapter: http
 
+  # turbo_stream_from renders since="<the time of the render>", so a page running Turbo Streams
+  # on the browser client (bin/rails g cabby:client) gets the broadcasts made after its render.
+  # The server needs a broker.
+  # turbo_streams_since: true
+
 development:
   <<: *default
   # Where browsers connect; action_cable_meta_tag and Turbo use it.

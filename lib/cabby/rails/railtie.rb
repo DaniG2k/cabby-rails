@@ -19,6 +19,16 @@ module Cabby
         ActiveSupport.on_load(:action_view) { include Cabby::Rails::Helper }
       end
 
+      # Only with turbo-rails. Turbo's helpers reach views through each controller's helper module
+      # (`helper Turbo::Engine.helpers`), which comes before Action View's own, so the option goes
+      # on Turbo's module itself: every view, mailer, renderer and helper test that has
+      # turbo_stream_from gets it, whatever included the module before. After initialization,
+      # when Turbo's helpers can be loaded; Turbo loads them once and never reloads them, so one
+      # prepend lasts.
+      config.after_initialize do
+        ::Turbo::StreamsHelper.prepend(Cabby::Rails::TurboStreamSince) if defined?(::Turbo::Engine)
+      end
+
       # Whatever the adapter, so the options work in every environment (the test adapter too).
       initializer "cabby.broadcast_options" do
         ActiveSupport.on_load(:action_cable) { ::ActionCable::Server::Base.prepend(BroadcastOptions::Server) }

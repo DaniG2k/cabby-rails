@@ -28,6 +28,10 @@ module Cabby
                  "on the app's own host. Add <%= action_cable_meta_tag %> (or action_cable_with_jwt_meta_tag) " \
                  "to the layout's <head>.".freeze
 
+      SINCE_STEP = "The server needs a broker (--broker=memory, for example) to recover missed messages, and " \
+                   "for turbo_streams_since: true in config/cabby.yml, with which pages also get the Turbo " \
+                   "broadcasts made after their render.".freeze
+
       class_option :turbo, type: :boolean,
                            desc: "Run turbo_stream_from's elements on the client (startTurboStreams). " \
                                  "Default: when turbo-rails is loaded"
@@ -51,7 +55,7 @@ module Cabby
           say "#{@problem} Nothing was changed. To set the client up by hand:\n\n#{steps}", :yellow
         else
           say "Other modules share the client: import { cabby } from \"#{NAME}\"."
-          say "The server needs a broker (--broker=memory, for example) to recover missed messages." if turbo?
+          say SINCE_STEP if turbo?
         end
         say URL_HINT, :yellow unless views.match?(URL_TAG)
       end

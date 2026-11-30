@@ -121,6 +121,7 @@ variable, so does the gem, with the server's default.
 | `streams_secret` | `CABBY_STREAMS_SECRET` | `secret` |
 | `turbo_streams_secret` | `CABBY_TURBO_STREAMS_SECRET` | `streams_secret`, then `secret` |
 | `turbo_streams` | `CABBY_TURBO_STREAMS` | `true` (give Turbo the server's key) |
+| `turbo_streams_since` | `CABBY_TURBO_STREAMS_SINCE` | `false` (`turbo_stream_from` renders `since`, [below](#broadcasts-made-before-the-page-subscribed-since)) |
 | `jwt_secret` | `CABBY_JWT_SECRET` | `secret` (the key tokens are signed with) |
 | `jwt_param` | `CABBY_JWT_PARAM` | `jid` (the query parameter `action_cable_with_jwt_meta_tag` puts the token in) |
 | `jwt_ttl` | `CABBY_JWT_TTL` | `3600` (seconds a token is valid) |
@@ -261,8 +262,9 @@ rejects those subscriptions.
 ## The browser client
 
 The gem carries [`@cabby/web`](https://github.com/DaniG2k/cabby-web), Cabby's browser client
-(about 3.8 KB gzipped), and its Turbo stream source, as assets. With import maps there is nothing
-to install: `bin/rails g cabby:setup` pins the client, `bin/rails g cabby:client` sets it up.
+(about 3.9 KB gzipped), and its Turbo stream source (about 1.3 KB), as assets. With import maps
+there is nothing to install: `bin/rails g cabby:setup` pins the client, `bin/rails g cabby:client`
+sets it up.
 
 ```sh
 bin/rails g cabby:client
@@ -340,10 +342,76 @@ Your own `fetch` calls send the id themselves:
 fetch("/messages", { method: "POST", headers: { "X-Socket-ID": cabby.sessionId ?? "" }, body })
 ```
 
+### Broadcasts made before the page subscribed: `since`
+
+A page shows the state as of its render, and its `turbo_stream_from` subscribes a moment later:
+a broadcast made in between is in neither. With `since`, the element's first subscribe asks the
+server for what was broadcast to its stream since the page was rendered, and applies it once.
+
+```yaml
+# config/cabby.yml
+default: &default
+  turbo_streams_since: true    # or CABBY_TURBO_STREAMS_SINCE=true; off by default
+```
+
+```erb
+<%= turbo_stream_from @room %>                           <%# as the setting says %>
+<%= turbo_stream_from @room, since: true %>              <%# the time of the render %>
+<%= turbo_stream_from @room, since: false %>             <%# none, whatever the setting %>
+<%= turbo_stream_from @room, since: @messages_loaded_at %> <%# a Time, or unix seconds %>
+```
+
+```html
+<turbo-cable-stream-source since="1796043501" channel="Turbo::StreamsChannel" signed-stream-name="...">
+```
+
+The value is whole unix seconds, floored: the broadcasts of the second the page was rendered in
+can come again, none is lost to rounding. Without `since` (the setting off and no option) the tag
+is turbo-rails' own, byte for byte. The attribute is for the browser client's element
+([`cabby:client`](#the-browser-client)).
+
+- The server needs a broker (`--broker=memory`, for example). Without one every first request
+  is refused, so a page load with `since` ends with `cabby:history` `{ ok: false, initial: true }`
+  and the server logs, for each subscribe:
+  `WRN couldn't retrieve history ... error="history not supported"`. Live broadcasts still
+  arrive. That is why the setting is off by default.
+- A Turbo Drive visit to a page with the same stream: a broadcast made while the next page is on
+  its way is applied to that page, once.
+- A `turbo_stream_from` inside a `cache` block is cached with its `since`: a page served from the
+  fragment later asks from the time the fragment was rendered, which repeats broadcasts and finds
+  nothing older than the server's `--history_ttl` (300 s). Render the tag outside `cache` blocks.
+- `since` comes from the app server's clock and the Cabby server compares it with its own: a
+  clock ahead of Cabby's loses the broadcasts of the difference. Keep both on NTP.
+- The rest of what `since` cannot promise (repeated actions, history the server no longer keeps,
+  elements joining a subscription in use, morphing) is in
+  [the client's README](https://github.com/DaniG2k/cabby-web/blob/v0.4.0/README.md#server-rendered-pages-since).
+
+Each element reports the answer as a `cabby:history` event that bubbles, with `detail`
+`{ ok, initial }`; `initial: true` marks the answer to the first request, the one `since` asks.
+Two ways to react, in a module `application.js` imports, for a list rendered as
+`<ol id="messages">` next to the `turbo_stream_from`:
+
+```js
+// Load the list again whenever a catch-up fails (a fetch cannot loop)
+document.addEventListener("cabby:history", async ({ detail }) => {
+  if (detail.ok) return
+  const html = await (await fetch(location.href)).text()
+  const fresh = new DOMParser().parseFromString(html, "text/html")
+  document.querySelector("#messages").replaceWith(fresh.querySelector("#messages"))
+})
+
+// Or reload the page, only after a reconnect: a failed first request would fail again
+document.addEventListener("cabby:history", ({ detail }) => {
+  if (!detail.ok && !detail.initial) location.reload()
+})
+```
+
+On a server without a broker, a page with both loads once and fetches itself once.
+
 ### With a JavaScript bundler
 
 Apps that bundle JavaScript (esbuild, Vite, webpack) install the client:
-`npm install github:DaniG2k/cabby-web#v0.3.0`. `bin/rails g cabby:client` then prints the module to
+`npm install github:DaniG2k/cabby-web#v0.4.0`. `bin/rails g cabby:client` then prints the module to
 write and its import, `import "./cabby"`, first in `application.js`, before
 `@hotwired/turbo-rails`. `@rails/actioncable` keeps working too.
 
@@ -471,7 +539,7 @@ BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle exec rake    # Rails 8.0
 
 The browser client in `app/assets/javascripts` (`cabby-web.min.js` and `cabby-web-turbo.min.js`)
 comes from a cabby-web checkout, built with `npm run build`:
-`bundle exec rake "client:vendor[../cabby-web,0.3.0]"` copies both files and records the version
+`bundle exec rake "client:vendor[../cabby-web,0.4.0]"` copies both files and records the version
 and commit in the first line of each.
 
 The end-to-end tests run a real `cabby` binary: the one on your `PATH`, or the one `CABBY_BIN`

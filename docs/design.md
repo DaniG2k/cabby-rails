@@ -296,6 +296,16 @@ app set in `config.turbo` alone, and does nothing with `turbo_streams: false` or
 The server then confirms Turbo subscriptions itself; a name signed with another key is rejected
 by the server, not passed on to the app.
 
+`turbo_stream_from` takes `since:` (`true` for the time of the render, `false`, a `Time` or unix
+seconds; by default the `turbo_streams_since` setting, off) and renders it as the element's
+`since` attribute in whole seconds, floored, for the browser client's element to ask the
+server for the broadcasts made since then. `Cabby::Rails::TurboStreamSince` is prepended to
+`Turbo::StreamsHelper` in an `after_initialize`, only when turbo-rails is loaded: Turbo's helpers
+reach views through each controller's helper module, ahead of Action View's own, so a helper of
+the gem's would not be the one called; prepending to Turbo's module covers every view, mailer
+and helper test, and Turbo loads its helpers once, so the prepend is never lost to a reload.
+Without `since` the call goes to Turbo's method with the same arguments, so the tag is the same.
+
 **Generator.** `bin/rails g cabby:setup` copies `config/cabby.yml` (secrets through
 `ENV.fetch("CABBY_SECRET") { credentials }`, never a literal; an existing file is kept), sets
 `adapter: cabby` in `config/cable.yml` for development and production line by line (comments,

@@ -62,7 +62,7 @@ class ClientGeneratorTest < Rails::Generators::TestCase
     assert_file "config/importmap.rb", IMPORTMAP + SETUP_PIN + PINS
     assert_match(%r{identical\s+config/importmap.rb}, output, "the @cabby/web pin cabby:setup wrote is kept")
     assert_match(%r{update\s+app/javascript/application.js}, output)
-    assert_includes output, "--broker=memory"
+    assert_includes output, Cabby::Generators::ClientGenerator::SINCE_STEP
   end
 
   test "running it twice changes nothing the second time" do
@@ -83,6 +83,16 @@ class ClientGeneratorTest < Rails::Generators::TestCase
     run_generator
 
     assert_file "config/importmap.rb", IMPORTMAP + SETUP_PIN + PINS
+  end
+
+  test "a module written by cabby-rails 0.4.0 is the one it writes now" do
+    write("app/javascript/cabby.js", MODULE)
+    write("app/javascript/application.js", %(import "cabby"\n#{TURBO_IMPORT}))
+
+    output = run_generator
+
+    assert_match(%r{identical\s+app/javascript/cabby.js}, output)
+    refute_includes output, "Nothing was changed"
   end
 
   test "an app without Turbo gets the client alone, imported first" do
