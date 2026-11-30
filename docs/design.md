@@ -102,7 +102,8 @@ lib/cabby/broadcast/{http,postgres,redisx,redis,nats,redis_connection}.rb
 lib/cabby/errors.rb                     # Cabby::ConfigurationError, Cabby::BroadcastError
 lib/cabby/rails/remote_connections.rb   # remote_connections.where(...).disconnect
 lib/action_cable/subscription_adapter/cabby.rb
-lib/cabby/server_binary.rb              # bin/cabby: installs the pinned server release, verified (stdlib only)
+lib/cabby/server_binary.rb              # bin/cabby: installs the pinned release from its fixed download
+                                        #   addresses (git ls-remote tags for "0.5"), verified (stdlib only)
 lib/puma/plugin/cabby.rb                # plugin :cabby, on lib/cabby/puma_server.rb (loaded by Puma only)
 lib/generators/cabby/setup/setup_generator.rb (+ templates/cabby.yml, templates/cable.yml, templates/bin/cabby)
 test/cabby, test/rails (unit and through the dummy app), test/dummy (a Rails app),

@@ -63,8 +63,11 @@ which the server reads.
 **`bin/cabby`** runs the server with every argument it gets. Its first run downloads the server
 release this gem was tested with (0.5.8) into `bin/dist/` (git-ignored), checked against the
 release's `SHA256SUMS`; later runs start offline. To pin another version, edit the line in
-`bin/cabby`: `"0.5.8"`, or `"0.5"` for the latest 0.5.x. Prebuilt servers exist for Linux
-(x86_64, arm64, glibc) and macOS on Apple silicon; elsewhere, [install the
+`bin/cabby`: `"0.5.8"`, or `"0.5"` for the latest 0.5.x. A full version is downloaded from
+the release's files on GitHub, with no API call and so no rate limit; `"0.5"` lists the
+repository's tags with `git ls-remote`. `CABBY_RELEASES_URL` replaces the repository address
+with a mirror that serves the same `releases/download/v<version>/<file>` paths. Prebuilt servers
+exist for Linux (x86_64, arm64, glibc) and macOS on Apple silicon; elsewhere, [install the
 server](https://docs.cabbyhq.com/install) another way and run `cabby`.
 
 **`plugin :cabby`** starts the server once Puma has booted and stops it once Puma has stopped
@@ -406,8 +409,8 @@ records the version and commit in its first line.
 The end-to-end tests run a real `cabby` binary: the one on your `PATH`, or the one `CABBY_BIN`
 names (they are skipped without one). The Puma plugin tests run the bundled Puma, and Puma 6 and 7
 when they are installed (`gem install puma -v "~> 6.0"`); `bin/cabby`'s tests serve fake
-releases locally (`CABBY_RELEASES_URL`) and need no network. The broadcaster tests start their own `redis-server` and
-`nats-server` on free ports (from the `PATH`, or `REDIS_SERVER_BIN` and `NATS_SERVER_BIN`), and
+releases locally (`CABBY_RELEASES_URL`) and list tags from a local git repository, so they need
+no network. The broadcaster tests start their own `redis-server` and `nats-server` on free ports (from the `PATH`, or `REDIS_SERVER_BIN` and `NATS_SERVER_BIN`), and
 use a `cabby_rails_test` database on the local PostgreSQL (`CABBY_TEST_PGHOST`,
 `CABBY_TEST_PGPORT`); each is skipped when missing.
 
