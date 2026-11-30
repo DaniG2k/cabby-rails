@@ -29,4 +29,13 @@ class GemTest < Minitest::Test
     assert_includes spec.files, "app/assets/javascripts/cabby-web.min.js"
     assert(spec.files.none? { |f| f.start_with?("rakelib/") }, "the vendoring task is not packaged")
   end
+
+  def test_the_agent_skill_is_packaged
+    spec = Gem::Specification.load(File.expand_path("../../cabby-rails.gemspec", __dir__))
+    root = File.expand_path("../..", __dir__)
+    skill = Dir[File.join(root, "skills/**/*")].select { |f| File.file?(f) }.map { |f| f.delete_prefix("#{root}/") }
+
+    assert_includes skill, "skills/cabby-rails/SKILL.md"
+    assert_empty skill - spec.files
+  end
 end
