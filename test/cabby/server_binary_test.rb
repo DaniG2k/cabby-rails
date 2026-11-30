@@ -1,4 +1,5 @@
 require "test_helper"
+require "open3"
 require "tmpdir"
 require "cabby/server_binary"
 require "support/fake_releases"
@@ -10,10 +11,13 @@ class ServerBinaryTest < Minitest::Test
 
   def setup
     @dir = File.join(Dir.mktmpdir("cabby-dist"), "bin", "dist")
-    @log = StringIO.new
+    @listings = 0
+    @stderr = $stderr
+    $stderr = StringIO.new # what an install says
   end
 
   def teardown
+    $stderr = @stderr
     @releases&.stop
     FileUtils.rm_rf(File.dirname(@dir, 2))
   end
@@ -30,8 +34,11 @@ class ServerBinaryTest < Minitest::Test
     assert_equal File.join(@dir, "cabby"), path
     assert File.executable?(path)
     assert_equal "cabby 0.5.8 (fake)\n", IO.popen([path, "--version"], &:read)
-    assert_includes @releases.requests, "/objects/v0.5.8/cabby-0.5.8-aarch64-apple-darwin.tar.gz"
-    assert_includes @log.string, "Installing Cabby 0.5.8 (aarch64-apple-darwin) in #{@dir}"
+    assert_equal %w[/releases/download/v0.5.8/cabby-0.5.8-aarch64-apple-darwin.tar.gz
+                    /objects/v0.5.8/cabby-0.5.8-aarch64-apple-darwin.tar.gz
+                    /releases/download/v0.5.8/SHA256SUMS /objects/v0.5.8/SHA256SUMS], @releases.requests
+    assert_equal 0, @listings, "a full version lists no releases"
+    assert_includes $stderr.string, "Installing Cabby 0.5.8 (aarch64-apple-darwin) in #{@dir}"
     assert_equal ["cabby"], Dir.children(@dir), "only the binary is left"
   end
 
@@ -96,6 +103,32 @@ class ServerBinaryTest < Minitest::Test
     assert_match(/no Cabby release 0\.9\b/, assert_raises(Cabby::ServerBinary::Error) { binary("0.9").path }.message)
   end
 
+  def test_the_releases_are_listed_from_the_repository_tags_with_git
+    repository = git_repository(%w[v0.5.8 v0.5.10 v0.5.11-rc.1 v0.6.0 latest])
+
+    assert_equal %w[latest v0.5.10 v0.5.11-rc.1 v0.5.8 v0.6.0],
+                 Cabby::ServerBinary.git_tags("file://#{repository}").sort
+  end
+
+  def test_a_listing_that_fails_says_to_pin_a_full_version
+    error = assert_raises(Cabby::ServerBinary::Error) do
+      Cabby::ServerBinary.git_tags("file://#{File.dirname(@dir)}/no-such-repository")
+    end
+
+    assert_match(/could not list the Cabby releases.*pin a full version such as #{Cabby::Rails::SERVER_VERSION}/m,
+                 error.message)
+  end
+
+  def test_without_git_a_partial_version_says_to_pin_a_full_one
+    path = ENV.fetch("PATH")
+    ENV["PATH"] = File.dirname(@dir)
+    error = assert_raises(Cabby::ServerBinary::Error) { Cabby::ServerBinary.git_tags("file:///nowhere") }
+
+    assert_match(/git.*pin a full version/m, error.message)
+  ensure
+    ENV["PATH"] = path
+  end
+
   def test_a_version_that_is_not_one
     assert_raises(Cabby::ServerBinary::Error) { binary("latest").path }
   end
@@ -129,7 +162,26 @@ class ServerBinaryTest < Minitest::Test
   end
 
   def binary(version, platform: APPLE_SILICON)
-    Cabby::ServerBinary.new(@dir, version, platform: platform, log: @log,
+    list_tags = lambda do |_repository|
+      @listings += 1
+      @releases.tags
+    end
+    Cabby::ServerBinary.new(@dir, version, platform: platform, list_tags: list_tags,
                                            releases_url: @releases&.url || "http://127.0.0.1:1")
+  end
+
+  # A git repository with one commit and these tags, in the test's directory.
+  def git_repository(tags)
+    repository = File.join(File.dirname(@dir), "releases")
+    git = lambda do |*args|
+      _, status = Open3.capture2e("git", "-C", repository, "-c", "user.name=Test", "-c", "user.email=test@test",
+                                  *args)
+      flunk "git #{args.join(" ")} failed" unless status.success?
+    end
+    FileUtils.mkdir_p(repository)
+    git.call("init", "-q")
+    git.call("commit", "-q", "--allow-empty", "-m", "releases")
+    tags.each { |tag| git.call("tag", tag) }
+    repository
   end
 end

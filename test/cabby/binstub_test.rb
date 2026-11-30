@@ -12,7 +12,8 @@ class BinstubTest < Minitest::Test
   def setup
     skip "no prebuilt server for this platform" unless Cabby::ServerBinary.new("", "0.5.8").target
 
-    @app = Dir.mktmpdir("cabby-app")
+    @tmp = Dir.mktmpdir("cabby")
+    @app = File.join(@tmp, "My Projects", "app") # a space in the path
     FileUtils.mkdir_p(File.join(@app, "bin"))
     @binstub = File.join(@app, "bin", "cabby")
     FileUtils.cp(TEMPLATE, @binstub)
@@ -21,7 +22,7 @@ class BinstubTest < Minitest::Test
 
   def teardown
     @releases&.stop
-    FileUtils.rm_rf(@app) if @app
+    FileUtils.rm_rf(@tmp) if @tmp
   end
 
   def test_installs_the_server_then_becomes_it_with_every_argument
@@ -31,6 +32,12 @@ class BinstubTest < Minitest::Test
     assert_equal ["pid #{pid}", "arg --port=8080", "arg two words", "arg "], out.lines(chomp: true),
                  "the server replaces the binstub's process and gets every argument"
     assert File.executable?(File.join(@app, "bin", "dist", "cabby"))
+  end
+
+  def test_with_no_arguments_from_a_folder_with_a_space
+    out, _, pid = run_binstub
+
+    assert_equal ["pid #{pid}"], out.lines(chomp: true)
   end
 
   def test_runs_offline_once_installed
@@ -52,7 +59,7 @@ class BinstubTest < Minitest::Test
 
     refute status.success?
     assert_empty out
-    assert_match(%r{\Abin/cabby: could not download}, err)
+    assert_match(%r{^bin/cabby: could not download}, err)
   end
 
   private
@@ -61,7 +68,7 @@ class BinstubTest < Minitest::Test
   def run_binstub(*args)
     env = { "CABBY_RELEASES_URL" => @releases&.url || "http://127.0.0.1:1",
             "BUNDLE_GEMFILE" => File.expand_path("../../Gemfile", __dir__) }
-    Open3.popen3(env, @binstub, *args, chdir: Dir.tmpdir) do |stdin, stdout, stderr, thread|
+    Open3.popen3(env, [@binstub, @binstub], *args, chdir: Dir.tmpdir) do |stdin, stdout, stderr, thread|
       stdin.close
       [stdout.read, stderr.read, thread.pid, thread.value]
     end
