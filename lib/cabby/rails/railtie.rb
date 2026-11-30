@@ -11,6 +11,10 @@ module Cabby
         ActiveSupport.on_load(:action_cable_channel) { include Cabby::Rails::State }
       end
 
+      initializer "cabby.channel" do
+        ActiveSupport.on_load(:action_cable_channel) { include Cabby::Rails::Channel }
+      end
+
       initializer "cabby.helper" do
         ActiveSupport.on_load(:action_view) { include Cabby::Rails::Helper }
       end
