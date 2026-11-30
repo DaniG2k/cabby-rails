@@ -17,6 +17,16 @@
   code, such as Turbo's. Every broadcaster carries the exclusion.
 - The `X-Socket-ID` header of an HTTP request is `Cabby::Rails.current_sid` while the app
   handles it (a Rack middleware the gem adds). Jobs do not carry it.
+- Opt-in checks for channel code that does not work when each call has a new channel instance:
+  instance variables set in one call and read in another, `periodically` timers, and
+  `stream_from`/`stream_for` with a callback or a coder other than `ActiveSupport::JSON`.
+  - RuboCop cops `Cabby/InstanceVariables`, `Cabby/PeriodicTimers` and `Cabby/StreamCallbacks`:
+    `rubocop -r cabby/rails/rubocop --only Cabby`, or `require:` in `.rubocop.yml`. RuboCop is
+    not a dependency of the gem.
+  - Runtime checks: `require "cabby/rails/compatibility"` (in development and test) makes such
+    code raise `Cabby::CompatibilityError` where it runs, on Cabby and in Action Cable's channel
+    tests.
+- The `periodically` warning, still logged without the checks, says what the checks say.
 
 ## 0.2.1 (2026-11-29)
 

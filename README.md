@@ -308,8 +308,40 @@ end
 - One whisper stream per subscription: the last `whisper: true` wins, and stopping that stream
   stops the whispers. Without `whisper: true` Cabby drops them.
 
-What does not run in this model: `periodically` timers (a channel lasts one call; the gem logs a
-warning once per channel class). Use a job instead.
+What does not work in this model, each call having a new instance:
+
+- an instance variable set in one call and read in another, where it is nil: use
+  `state_attr_accessor`. Set and read in the same call, it works (`@room ||= ...` included);
+- `periodically` timers (the gem logs a warning once per channel class): use a job;
+- `stream_from` and `stream_for` with a block, a callback, or a coder other than
+  `ActiveSupport::JSON`: Cabby sends each broadcast to the clients as it is, so broadcast what
+  they should receive;
+- `transmit` after the call has answered, from a thread for example;
+- on the connection, an instance variable set in `connect` and read in a channel's call: use
+  `identified_by` or `state_attr_accessor`.
+
+## Compatibility checks
+
+Two opt-in checks find the first three in channels. RuboCop cops (`Cabby/InstanceVariables`,
+`Cabby/PeriodicTimers`, `Cabby/StreamCallbacks`), for development; the gem does not load RuboCop:
+
+```sh
+bundle exec rubocop -r cabby/rails/rubocop --only Cabby
+```
+
+Or `require: [cabby/rails/rubocop]` in `.rubocop.yml`. They check classes whose superclass is
+`ActionCable::Channel::Base` or is named `...Channel`, wherever they live.
+
+Runtime checks, in development and test:
+
+```ruby
+# config/environments/development.rb, config/environments/test.rb
+require "cabby/rails/compatibility"
+```
+
+Such code then raises `Cabby::CompatibilityError` where it runs, on Cabby and in
+`ActionCable::Channel::TestCase` tests, where a channel also stops keeping its instance variables
+from one call to the next. Code that works is left alone.
 
 ## Deploying
 
