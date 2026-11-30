@@ -78,6 +78,9 @@ variable, so does the gem, with the server's default.
 | `streams_secret` | `CABBY_STREAMS_SECRET` | `secret` |
 | `turbo_streams_secret` | `CABBY_TURBO_STREAMS_SECRET` | `streams_secret`, then `secret` |
 | `turbo_streams` | `CABBY_TURBO_STREAMS` | `true` (give Turbo the server's key) |
+| `jwt_secret` | `CABBY_JWT_SECRET` | `secret` (the key tokens are signed with) |
+| `jwt_param` | `CABBY_JWT_PARAM` | `jid` (the query parameter `action_cable_with_jwt_meta_tag` puts the token in) |
+| `jwt_ttl` | `CABBY_JWT_TTL` | `3600` (seconds a token is valid) |
 | `rpc_max_body_size` | `CABBY_RPC_MAX_BODY_SIZE` | 16 MiB |
 
 A secret set to `none` counts as unset, as on the server.
@@ -94,7 +97,8 @@ Cabby.broadcast("chat_#{room.id}", { text: "hi" }, exclude_socket: Cabby::Rails.
 Cabby.broadcast_batch([{ stream: "a", data: { n: 1 } }, { stream: "b", data: "two" }])
 ```
 
-`Cabby::Rails.current_sid` is the session id of the RPC call being handled (nil outside one).
+`Cabby::Rails.current_sid` is the session id of the client being served: the one of the RPC call
+being handled, or the `X-Socket-ID` header of an HTTP request (nil outside both).
 
 | `broadcast_adapter` | Run Cabby with | The app needs |
 |---|---|---|
@@ -105,6 +109,37 @@ Cabby.broadcast_batch([{ stream: "a", data: { n: 1 } }, { stream: "b", data: "tw
 | `nats` | `--broadcast_adapter=nats` | `nats-pure` |
 
 A refused or failed broadcast raises `Cabby::BroadcastError` (`#status` holds the HTTP status).
+
+### To everyone but the sender
+
+A browser sends its session id with its requests as `X-Socket-ID` (the client's `sessionId`, see
+[the browser client](#the-browser-client)). While the app handles that request, `to_others: true`
+skips that browser's connection:
+
+```ruby
+ActionCable.server.broadcast("chat_#{room.id}", { text: "hi" }, to_others: true)
+ChatChannel.broadcast_to(room, { text: "hi" }, to_others: true)
+ChatChannel.broadcast_to(room, { text: "hi" }, exclude_socket: socket_id)    # a session id you hold
+
+Cabby::Rails.broadcasting_to_others do                                       # broadcasts made by other code
+  Turbo::StreamsChannel.broadcast_remove_to(room, target: message)
+end
+```
+
+The header is read by a Rack middleware the gem adds to the app's stack, so every controller and
+Rack endpoint sees it, and it ends with the request. Inside an RPC call, the session id is the
+one Cabby sent. With no session id, `to_others: true` reaches everyone. The options are accepted
+with any adapter (the `test` adapter too); only `adapter: cabby` acts on them.
+
+A job does not carry the session id: a broadcast made in a job (Turbo's `broadcast_*_later_to`,
+which `broadcasts_to` in models uses) reaches everyone. Pass the id to the job yourself
+and use `exclude_socket:` there:
+
+```ruby
+NotifyRoomJob.perform_later(room, text, socket_id: Cabby::Rails.current_sid)
+# in the job
+ChatChannel.broadcast_to(room, { text: text }, exclude_socket: socket_id)
+```
 
 ## Signed streams
 
@@ -121,6 +156,38 @@ Cabby.verify_stream(signed)             # the name, or nil
 
 The client subscribes with `{ channel: "$pubsub", signed_stream_name: "..." }`, and
 `Cabby.broadcast("room-#{room.id}", ...)` reaches it.
+
+## Identify clients with a token
+
+Cabby can identify a client from a signed token (a JWT) without calling the app's `connect`.
+Render it into the page; Cabby verifies it with `--jwt_secret`, or else `--secret`:
+
+```erb
+<%# the layout's head, instead of action_cable_meta_tag %>
+<%= action_cable_with_jwt_meta_tag(current_user: current_user) %>
+<%# => <meta name="action-cable-url" content="ws://localhost:8080/cable?jid=eyJhbGciOiJIUzI1NiJ9..."> %>
+
+<%# or the token alone, for a client that sends it another way %>
+<%= cabby_token_meta_tag(current_user: current_user) %>
+<%# => <meta name="cabby-token" content="eyJhbGciOiJIUzI1NiJ9..."> %>
+```
+
+```ruby
+Cabby.jwt(current_user: user)                  # the token itself
+Cabby.jwt(current_user: user, ttl: 10.minutes)
+```
+
+Pass the connection's identifiers (its `identified_by` names) with the values `connect` would
+set; they are encoded as `connect` answers them, so channels see the same `current_user` either
+way. A name the connection does not declare is an error. `connect` is not called for a client
+with a token, so whatever else it does (tracking a visit, setting state) does not happen; a client
+without a token goes through `connect` as before.
+
+Tokens last `jwt_ttl` (an hour by default). Cabby checks the token when the client connects (an
+open connection stays open when its token expires), and refuses an expired one with
+`token_expired`; the browser client can then fetch a new token and reconnect (`refreshToken`,
+below). A token signed with another key gets `unauthorized`. Without `jwt_secret` or `secret`,
+`Cabby.jwt` raises `Cabby::ConfigurationError`.
 
 ## Turbo
 
@@ -164,6 +231,28 @@ chat.on("message", (data) => console.log(data));
 `signedStream(name)` takes a name from `cabby_signed_stream_name`. After a short disconnect the
 client restores its session or asks for the messages it missed; the server needs a broker for
 that (`--broker=memory`, for example).
+
+With `action_cable_with_jwt_meta_tag`, the URL above carries the token. To get a new one when it
+expires, the client can load the page again in the background and read the new token from its
+meta tags:
+
+```js
+import { createClient, tokenFromPage } from "@cabby/web";
+
+const cabby = createClient(url, { refreshToken: tokenFromPage() });
+```
+
+For `to_others: true`, send the client's session id with the app's requests:
+
+```js
+// Turbo's requests (links, forms)
+document.addEventListener("turbo:before-fetch-request", (event) => {
+  if (cabby.sessionId) event.detail.fetchOptions.headers["X-Socket-ID"] = cabby.sessionId;
+});
+
+// your own fetch calls
+fetch("/messages", { method: "POST", headers: { "X-Socket-ID": cabby.sessionId ?? "" }, body });
+```
 
 Apps that bundle JavaScript (esbuild, Vite, webpack) install the client instead:
 `npm install github:DaniG2k/cabby-web#v0.1.0`. `@rails/actioncable` keeps working too.

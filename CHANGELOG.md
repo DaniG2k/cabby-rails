@@ -8,6 +8,15 @@
 - Whispers on a channel's stream: `stream_from name, whisper: true` and
   `stream_for record, whisper: true`. One whisper stream per subscription (the last one asked
   for); stopping it stops the whispers.
+- `Cabby.jwt(**identifiers)`, `action_cable_with_jwt_meta_tag` and `cabby_token_meta_tag`: a
+  token Cabby verifies with `--jwt_secret` (or `--secret`) to identify the client without calling
+  `connect`. The identifiers are encoded as `connect` answers them. New settings `jwt_secret`,
+  `jwt_param` (`jid`) and `jwt_ttl` (3600 seconds).
+- `to_others: true` and `exclude_socket:` on `ActionCable.server.broadcast` and on a channel's
+  `broadcast_to`, and `Cabby::Rails.broadcasting_to_others { ... }` for broadcasts made by other
+  code, such as Turbo's. Every broadcaster carries the exclusion.
+- The `X-Socket-ID` header of an HTTP request is `Cabby::Rails.current_sid` while the app
+  handles it (a Rack middleware the gem adds). Jobs do not carry it.
 
 ## 0.2.1 (2026-11-29)
 

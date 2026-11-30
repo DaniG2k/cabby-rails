@@ -80,9 +80,12 @@ lib/cabby.rb                            # Cabby.config, Cabby.configure, Cabby.b
 lib/cabby/config.rb                     # config/cabby.yml (per environment, ERB) < CABBY_* < configure block
 lib/cabby/secrets.rb                    # the two derivations above
 lib/cabby/signed_streams.rb             # Cabby.sign_stream, Cabby.verify_stream
+lib/cabby/jwt.rb                        # Cabby.jwt: tokens the server identifies clients with
 lib/cabby/rails/railtie.rb              # Railtie: the config file, state accessors, the helper, wiring
 lib/cabby/rails/wiring.rb               # the Action Cable URL and Turbo's verifier key
-lib/cabby/rails/helper.rb               # cabby_signed_stream_name
+lib/cabby/rails/helper.rb               # cabby_signed_stream_name, the token meta tags
+lib/cabby/rails/broadcast_options.rb    # to_others: / exclude_socket: on Action Cable's broadcasts
+lib/cabby/rails/socket_id.rb            # middleware: X-Socket-ID is the current session id
 lib/cabby/rails/rpc.rb                  # the Rack app mounted at /_cabby (routing, auth, JSON)
 lib/cabby/rails/rpc/{connect,command,disconnect}.rb   # one handler per call, on rpc/handler.rb
 lib/cabby/rails/rpc/server.rb           # what a connection sees as its server (see section 3)
@@ -189,7 +192,16 @@ as it is, anything else encoded once with `ActiveSupport::JSON`, as Action Cable
 `Cabby.broadcast_batch([...])` sends an array; `Cabby.disconnect(identifiers, reconnect:)` the
 command. Inside an RPC call, `Cabby::Rails.current_sid` is the session id (from the call's
 metadata) and is cleared after it, so `exclude_socket: Cabby::Rails.current_sid` skips the
-sender.
+sender. During an HTTP request it is the `X-Socket-ID` header, set by a Rack middleware the
+Railtie appends to the app's stack (a middleware rather than a controller concern, so Rack
+endpoints and API controllers see it too; the mounted RPC endpoint sets its own value inside).
+Both are `ActiveSupport::IsolatedExecutionState`, put back when the block ends.
+
+`to_others: true` and `exclude_socket:` on `ActionCable.server.broadcast` and on a channel's
+`broadcast_to` (class and instance) are prepended to Action Cable for every adapter. They wrap
+Action Cable's own method in `Cabby::Rails.broadcasting_to_others(socket_id:)`, which the adapter
+reads when it builds the message, so broadcasts that pass through code taking no such options
+(Turbo's `broadcast_*_to`) are excluded by the same block. Jobs do not carry the session id.
 
 `ActionCable::SubscriptionAdapter::Cabby` (`adapter: cabby` in `config/cable.yml`) sends
 `broadcast(channel, payload)` through `Cabby.broadcast` (the payload is already encoded by Action
