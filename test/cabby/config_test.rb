@@ -62,6 +62,29 @@ class ConfigTest < Minitest::Test
     assert_equal BROADCAST_KEY_FOR_S3CRET, Cabby::Secrets.broadcast_key("s3cret")
   end
 
+  def test_the_jwt_settings_and_their_defaults
+    config = Cabby::Config.new({})
+
+    assert_nil config.jwt_key
+    assert_equal "jid", config.jwt_param
+    assert_equal 3600, config.jwt_ttl
+
+    config = Cabby::Config.new("CABBY_JWT_PARAM" => "token", "CABBY_JWT_TTL" => "600")
+
+    assert_equal "token", config.jwt_param
+    assert_equal 600, config.jwt_ttl
+  end
+
+  def test_the_jwt_key_is_the_jwt_secret_else_the_secret_as_on_the_server
+    assert_equal "s3cret", Cabby::Config.new("CABBY_SECRET" => "s3cret").jwt_key
+    assert_equal "jwt", Cabby::Config.new("CABBY_SECRET" => "s3cret", "CABBY_JWT_SECRET" => "jwt").jwt_key
+    assert_equal "jwt", Cabby::Config.new("CABBY_JWT_SECRET" => "jwt").jwt_key
+  end
+
+  def test_a_jwt_secret_of_none_turns_tokens_off
+    assert_nil Cabby::Config.new("CABBY_SECRET" => "s3cret", "CABBY_JWT_SECRET" => "none").jwt_key
+  end
+
   def test_the_rpc_body_limit_defaults_to_16_mib
     assert_equal 16 * 1024 * 1024, Cabby::Config.new({}).rpc_max_body_size
   end
