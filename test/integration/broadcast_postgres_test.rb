@@ -32,4 +32,8 @@ class BroadcastPostgresTest < ActiveSupport::TestCase
     assert_equal({ "text" => "committed" }, client.receive["message"])
     assert_empty client.drain(window: 0.5)
   end
+
+  test "a broadcast that excludes a client skips it" do
+    assert_excluded_through_the_broadcaster(*lobby_pair)
+  end
 end

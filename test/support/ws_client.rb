@@ -10,6 +10,8 @@ class WsClient
   EXTENDED_PROTOCOL = "actioncable-v1-ext-json".freeze
 
   attr_reader :url
+  # The session id from the server's welcome, once a test has read it.
+  attr_accessor :sid
 
   def initialize(url, headers: {}, protocol: PROTOCOL)
     @url = url

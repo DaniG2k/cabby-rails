@@ -37,15 +37,25 @@ class BroadcastHttpTest < ActiveSupport::TestCase
   test "exclude_socket skips the sender" do
     secret = SecureRandom.hex(16)
     start(secret: secret, flags: ["--secret=#{secret}"])
-    sender = subscribed_client(user_id: 1)
-    other = subscribed_client(user_id: 2)
+    sender, other = lobby_pair
 
-    sender.perform(CHAT, "shout", text: "hello all")
+    assert_only_other_receives(sender, other, "hello all") { sender.perform(CHAT, "shout", text: "hello all") }
+    assert_only_other_receives(sender, other, "not to you") do
+      ActionCable.server.broadcast("chat_lobby", { text: "not to you" }, exclude_socket: sender.sid)
+    end
+  end
 
-    assert_equal({ "text" => "hello all" }, other.receive["message"])
-    sync(sender)
+  test "a request with X-Socket-ID broadcasts with to_others: true to everyone but that browser" do
+    secret = SecureRandom.hex(16)
+    start(secret: secret, flags: ["--secret=#{secret}"])
+    sender, other = lobby_pair
 
-    assert_empty sender.drain(window: 0.3), "the sender got its own broadcast"
+    assert_only_other_receives(sender, other, "posted") do
+      response = Net::HTTP.post(URI(@app.url("/messages")), { room: "lobby", text: "posted" }.to_json,
+                                "Content-Type" => "application/json", "X-Socket-ID" => sender.sid)
+
+      assert_equal({ "sid" => sender.sid }, JSON.parse(response.body))
+    end
   end
 
   test "an explicit broadcast key" do

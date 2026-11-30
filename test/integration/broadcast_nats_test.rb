@@ -10,11 +10,11 @@ class BroadcastNatsTest < ActiveSupport::TestCase
     @service = NatsServer.new.start
   end
 
-  test "a broadcast through the server's NATS subject arrives" do
+  test "a broadcast through the server's NATS subject arrives, and skips an excluded client" do
     start_cabby(["--broadcast_adapter=nats", "--nats_servers=#{@service.url}", "--nats_channel=#{@name}"],
                 "CABBY_BROADCAST_ADAPTER" => "nats", "CABBY_NATS_SERVERS" => @service.url,
                 "CABBY_NATS_CHANNEL" => @name)
-    client = subscribed_client(user_id: 1)
+    client, other = lobby_pair
 
     # NATS keeps no message for a subscriber that is not there yet, and the server's
     # subscription is not visible from outside: send until one arrives.
@@ -25,5 +25,7 @@ class BroadcastNatsTest < ActiveSupport::TestCase
     end
 
     assert_equal({ "text" => "through NATS" }, received["message"])
+    [client, other].each { |c| c.drain(window: 0.3) }
+    assert_excluded_through_the_broadcaster(client, other)
   end
 end

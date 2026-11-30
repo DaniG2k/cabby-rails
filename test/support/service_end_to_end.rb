@@ -32,6 +32,13 @@ module ServiceEndToEnd
     Cabby.config = Cabby::Config.new(settings.merge("CABBY_SECRET" => secret))
   end
 
+  # The exclusion travels in the message the broadcaster carries to the server.
+  def assert_excluded_through_the_broadcaster(excluded, other)
+    assert_only_other_receives(excluded, other, "not to you") do
+      ActionCable.server.broadcast("chat_lobby", { text: "not to you" }, exclude_socket: excluded.sid)
+    end
+  end
+
   def wait_until(what, timeout: 10)
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
     until yield

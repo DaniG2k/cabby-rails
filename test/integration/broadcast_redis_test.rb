@@ -14,29 +14,33 @@ class BroadcastRedisTest < ActiveSupport::TestCase
 
   teardown { @redis&.close }
 
-  test "redisx: a broadcast through the server's stream arrives" do
+  test "redisx: a broadcast through the server's stream arrives, and skips an excluded client" do
     start_cabby(["--broadcast_adapter=redisx", "--redis_url=#{@service.url}", "--redisx_stream=#{@name}"],
                 "CABBY_BROADCAST_ADAPTER" => "redisx", "CABBY_REDIS_URL" => @service.url,
                 "CABBY_REDISX_STREAM" => @name)
     # The server reads from its consumer group, created at the end of the stream.
     wait_until("the server's consumer group") { consumer_groups.any? }
-    client = subscribed_client(user_id: 1)
+    client, other = lobby_pair
 
     ActionCable.server.broadcast("chat_lobby", { text: "through a stream" })
 
     assert_equal({ "text" => "through a stream" }, client.receive["message"])
+    assert_equal({ "text" => "through a stream" }, other.receive["message"])
+    assert_excluded_through_the_broadcaster(client, other)
   end
 
-  test "redis: a broadcast through the server's pub/sub channel arrives" do
+  test "redis: a broadcast through the server's pub/sub channel arrives, and skips an excluded client" do
     start_cabby(["--broadcast_adapter=redis", "--redis_url=#{@service.url}", "--redis_channel=#{@name}"],
                 "CABBY_BROADCAST_ADAPTER" => "redis", "CABBY_REDIS_URL" => @service.url,
                 "CABBY_REDIS_CHANNEL" => @name)
     wait_until("the server's subscription") { @redis.call("PUBSUB", "NUMSUB", @name).last.to_i.positive? }
-    client = subscribed_client(user_id: 1)
+    client, other = lobby_pair
 
     ActionCable.server.broadcast("chat_lobby", { text: "through pub/sub" })
 
     assert_equal({ "text" => "through pub/sub" }, client.receive["message"])
+    assert_equal({ "text" => "through pub/sub" }, other.receive["message"])
+    assert_excluded_through_the_broadcaster(client, other)
   end
 
   private
