@@ -3,19 +3,6 @@
 require "test_helper"
 require "cabby/rails/compatibility"
 
-# Below the check, a stream_from that takes a keyword of its own, as an app's or a gem's might.
-module Whispering
-  def stream_from(broadcasting, callback = nil, whisper: false, **, &)
-    Events.record(:whisper, stream: broadcasting) if whisper
-    super(broadcasting, callback, **, &)
-  end
-end
-ActionCable::Channel::Base.include(Whispering)
-
-class WhisperChannel < ApplicationCable::Channel
-  def subscribed = stream_from("whispers", whisper: true)
-end
-
 # A value only the first call reads, and one only the last call sets: the same without Cabby.
 class OrderChannel < ApplicationCable::Channel
   def subscribed = transmit({ last_seen: @last_seen })
@@ -110,10 +97,10 @@ end
 class WhisperChannelChecksTest < ActionCable::Channel::TestCase
   tests WhisperChannel
 
-  test "another keyword of stream_from passes the check" do
-    subscribe
+  test "stream_from with whisper: true passes the check" do
+    subscribe room: "lobby", whisper: true
 
-    assert_has_stream "whispers"
+    assert_has_stream "typing_lobby"
   end
 end
 
@@ -151,6 +138,7 @@ end
 # What Cabby calls: each command on a new instance.
 class RpcChecksTest < ActionDispatch::IntegrationTest
   IVARS = { channel: "InstanceVariableChannel", room: "lobby" }.to_json.freeze
+  ALICE = '{"current_user":{"_cabby_gid":"gid://dummy/User/1"}}'.freeze
 
   test "periodically: the subscription answers an error" do
     answer = command("subscribe", identifier("TickerChannel"), identifiers: "{}")
@@ -182,12 +170,19 @@ class RpcChecksTest < ActionDispatch::IntegrationTest
     assert_equal RpcHelpers::STATUS[:success], answer["status"], answer["error_msg"]
   end
 
-  test "another keyword of stream_from reaches the method below the check" do
-    answer = command("subscribe", identifier("WhisperChannel"), identifiers: "{}")
+  # The gem's own keyword and state: the checks let both through, and note neither as the app's.
+  test "whispers and presence from a channel work with the checks" do
+    whisper = command("subscribe", identifier("WhisperChannel", room: "lobby", whisper: true), identifiers: ALICE)
 
-    assert_equal RpcHelpers::STATUS[:success], answer["status"], answer["error_msg"]
-    assert_equal ["whispers"], answer["streams"]
-    assert_equal [{ event: "whisper", stream: "whispers" }], Events.named(:whisper)
+    assert_equal RpcHelpers::STATUS[:success], whisper["status"], whisper["error_msg"]
+    assert_equal({ "$w" => "typing_lobby" }, whisper["env"]["istate"])
+
+    room = identifier("PresenceChannel", room: "lobby")
+    joined = command("subscribe", room, identifiers: ALICE)
+    left = command("message", room, identifiers: ALICE, data: { action: "leave" })
+
+    assert_equal [RpcHelpers::STATUS[:success]] * 2, [joined["status"], left["status"]], left["error_msg"]
+    assert_equal(%w[join leave], [joined, left].map { |answer| answer["presence"]["type"] })
   end
 
   test "Turbo's channel subscribes" do
