@@ -79,6 +79,17 @@ class StateTest < ActiveSupport::TestCase
     assert_match(/_cabby_gid/, error.message)
   end
 
+  test "the server's own keys are plain strings, sent back only when changed" do
+    store = Store.new("$w" => "typing", "$p" => "room")
+    store.write_raw("$w", "typing")
+    store.write_raw("$p", "other")
+
+    assert_equal "typing", store.read_raw("$w")
+    assert_equal "other", store.read_raw("$p")
+    assert_equal "", store.read_raw("$x")
+    assert_equal({ "$p" => "other" }, store.changes)
+  end
+
   test "state_attr_accessor works on plain connections and channels too" do
     channel_class = Class.new(ActionCable::Channel::Base) { state_attr_accessor :room }
     channel = channel_class.allocate
