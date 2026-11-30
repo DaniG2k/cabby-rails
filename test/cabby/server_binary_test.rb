@@ -23,7 +23,7 @@ class ServerBinaryTest < Minitest::Test
   end
 
   def test_the_version_this_release_was_tested_with
-    assert_equal "0.5.9", Cabby::Rails::SERVER_VERSION
+    assert_equal "0.5.11", Cabby::Rails::SERVER_VERSION
   end
 
   def test_installs_the_pinned_version_for_the_platform

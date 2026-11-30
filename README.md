@@ -48,7 +48,7 @@ In development, `cabby:setup` sets the server up the way the app runs:
 |---|---|---|
 | `bin` | a `cabby:` line in `Procfile.dev`, `bin/cabby` | `bin/dev`; `foreman start -f Procfile.dev` when `bin/dev` does not run `Procfile.dev` (the generator says which) |
 | `puma` | `plugin :cabby` in `config/puma.rb`, `bin/cabby` | `CABBY_IN_PUMA=1 bin/rails server` |
-| `docker` | nothing: prints a Docker Compose snippet (`ghcr.io/danig2k/cabby:0.5.9`) | `docker compose up` |
+| `docker` | nothing: prints a Docker Compose snippet (`ghcr.io/danig2k/cabby:0.5.11`) | `docker compose up` |
 | `skip` | nothing: prints the command | `cabby ...` |
 
 Without the option it takes `bin` when the app has a `Procfile.dev`, else `puma` when it has a
@@ -62,9 +62,9 @@ bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broad
 which the server reads.
 
 **`bin/cabby`** runs the server with every argument it gets. Its first run downloads the server
-release this gem was tested with (0.5.9) into `bin/dist/` (git-ignored), checked against the
+release this gem was tested with (0.5.11) into `bin/dist/` (git-ignored), checked against the
 release's `SHA256SUMS`; later runs start offline. To pin another version, edit the line in
-`bin/cabby`: `"0.5.9"`, or `"0.5"` for the latest 0.5.x. A full version is downloaded from
+`bin/cabby`: `"0.5.11"`, or `"0.5"` for the latest 0.5.x. A full version is downloaded from
 the release's files on GitHub, with no API call and so no rate limit; `"0.5"` lists the
 repository's tags with `git ls-remote`. `CABBY_RELEASES_URL` replaces the repository address
 with a mirror that serves the same `releases/download/v<version>/<file>` paths. Prebuilt servers
@@ -384,7 +384,7 @@ is turbo-rails' own, byte for byte. The attribute is for the browser client's el
   clock ahead of Cabby's loses the broadcasts of the difference. Keep both on NTP.
 - The rest of what `since` cannot promise (repeated actions, history the server no longer keeps,
   elements joining a subscription in use, morphing) is in
-  [the client's README](https://github.com/DaniG2k/cabby-web/blob/v0.4.0/README.md#server-rendered-pages-since).
+  [the client's README](https://github.com/DaniG2k/cabby-web/blob/v0.4.1/README.md#server-rendered-pages-since).
 
 Each element reports the answer as a `cabby:history` event that bubbles, with `detail`
 `{ ok, initial }`; `initial: true` marks the answer to the first request, the one `since` asks.
@@ -411,7 +411,7 @@ On a server without a broker, a page with both loads once and fetches itself onc
 ### With a JavaScript bundler
 
 Apps that bundle JavaScript (esbuild, Vite, webpack) install the client:
-`npm install github:DaniG2k/cabby-web#v0.4.0`. `bin/rails g cabby:client` then prints the module to
+`npm install github:DaniG2k/cabby-web#v0.4.1`. `bin/rails g cabby:client` then prints the module to
 write and its import, `import "./cabby"`, first in `application.js`, before
 `@hotwired/turbo-rails`. `@rails/actioncable` keeps working too.
 
@@ -539,7 +539,7 @@ BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle exec rake    # Rails 8.0
 
 The browser client in `app/assets/javascripts` (`cabby-web.min.js` and `cabby-web-turbo.min.js`)
 comes from a cabby-web checkout, built with `npm run build`:
-`bundle exec rake "client:vendor[../cabby-web,0.4.0]"` copies both files and records the version
+`bundle exec rake "client:vendor[../cabby-web,0.4.1]"` copies both files and records the version
 and commit in the first line of each.
 
 The end-to-end tests run a real `cabby` binary: the one on your `PATH`, or the one `CABBY_BIN`

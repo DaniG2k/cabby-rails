@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.1 (2026-11-30)
+
+The bundled browser client is `@cabby/web` 0.4.1, and `bin/cabby` installs Cabby 0.5.11.
+
+- `@cabby/web` 0.4.1: the session header (`X-Socket-ID`) that `cabby:client`'s module adds to
+  Turbo's requests goes only to the page's own origin, and a subscribe the server leaves
+  unanswered (the app failed while handling it) is sent again after 1 to 2 seconds, then with
+  growing waits, instead of leaving the subscription pending.
+- `bin/cabby` and the Docker image that `cabby:setup` suggests are Cabby 0.5.11, which fixes
+  the catch-up after a pub/sub outage (messages are no longer lost when the connection drops
+  again before the catch-up is done) and turns on TCP keep-alive for accepted connections.
+
 ## 0.5.0 (2026-11-30)
 
 A server-rendered page gets the Turbo Stream broadcasts made between its render and its
