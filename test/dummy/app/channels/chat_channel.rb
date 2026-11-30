@@ -28,6 +28,11 @@ class ChatChannel < ApplicationCable::Channel
     stop_all_streams
   end
 
+  # The channel defines no user_presence_id.
+  def join_room
+    join_presence("chat_#{room}")
+  end
+
   def remember(data)
     self.room = data["room"] if data.key?("room")
     self.member = User.find(data["member"]) if data["member"]

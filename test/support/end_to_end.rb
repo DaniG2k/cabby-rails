@@ -8,21 +8,21 @@ module EndToEnd
 
   private
 
-  def open_client(cookie: nil)
+  def open_client(cookie: nil, protocol: WsClient::PROTOCOL)
     headers = cookie ? { "Cookie" => cookie } : {}
-    WsClient.new(@cabby.ws_url, headers: headers).tap { |client| @clients << client }
+    WsClient.new(@cabby.ws_url, headers: headers, protocol: protocol).tap { |client| @clients << client }
   end
 
-  def connect(**login)
-    client = open_client(cookie: login_cookie(**login))
+  def connect(protocol: WsClient::PROTOCOL, **login)
+    client = open_client(cookie: login_cookie(**login), protocol: protocol)
     welcome = client.receive
 
     assert_equal "welcome", welcome&.fetch("type"), "no welcome:\n#{@cabby.log_text}"
     client
   end
 
-  def subscribed_client(identifier = CHAT, **login)
-    client = connect(**login)
+  def subscribed_client(identifier = CHAT, protocol: WsClient::PROTOCOL, **login)
+    client = connect(protocol: protocol, **login)
     client.subscribe(identifier)
 
     assert_equal "confirm_subscription", client.receive&.fetch("type")

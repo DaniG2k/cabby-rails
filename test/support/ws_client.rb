@@ -6,10 +6,12 @@ require "websocket/driver"
 # A small Action Cable client over a plain TCP socket, for tests.
 class WsClient
   TIMEOUT = 5
+  PROTOCOL = "actioncable-v1-json".freeze
+  EXTENDED_PROTOCOL = "actioncable-v1-ext-json".freeze
 
   attr_reader :url
 
-  def initialize(url, headers: {}, protocol: "actioncable-v1-json")
+  def initialize(url, headers: {}, protocol: PROTOCOL)
     @url = url
     uri = URI(url)
     @socket = TCPSocket.new(uri.host, uri.port)
@@ -32,8 +34,11 @@ class WsClient
   def send_command(command, identifier, data = nil)
     message = { command: command, identifier: identifier }
     message[:data] = data.to_json if data
-    @driver.text(message.to_json)
+    send_json(message)
   end
+
+  # A whisper carries its data as JSON, not as a string of JSON.
+  def whisper(identifier, data) = send_json(command: "whisper", identifier: identifier, data: data)
 
   def subscribe(identifier) = send_command("subscribe", identifier)
 
@@ -75,6 +80,8 @@ class WsClient
   end
 
   private
+
+  def send_json(message) = @driver.text(message.to_json)
 
   def read_loop
     loop do

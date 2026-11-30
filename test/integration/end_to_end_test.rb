@@ -42,7 +42,7 @@ class EndToEndTest < ActiveSupport::TestCase
   test "a client on the extended protocol gets its session id and has its session restored" do
     start_cabby("--broker=memory")
     cookie = login_cookie(user_id: 1)
-    first = WsClient.new(@cabby.ws_url, headers: { "Cookie" => cookie }, protocol: "actioncable-v1-ext-json")
+    first = WsClient.new(@cabby.ws_url, headers: { "Cookie" => cookie }, protocol: WsClient::EXTENDED_PROTOCOL)
     @clients << first
     welcome = first.receive
 
@@ -55,7 +55,7 @@ class EndToEndTest < ActiveSupport::TestCase
     first.close
 
     second = WsClient.new(@cabby.ws_url("/cable?sid=#{welcome["sid"]}"), headers: { "Cookie" => cookie },
-                                                                         protocol: "actioncable-v1-ext-json")
+                                                                         protocol: WsClient::EXTENDED_PROTOCOL)
     @clients << second
     restored = second.receive
 
