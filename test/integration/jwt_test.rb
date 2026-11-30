@@ -1,29 +1,14 @@
 require "test_helper"
-require "securerandom"
-require "support/end_to_end"
+require "support/service_end_to_end"
 require "support/rpc_calls"
 
 # A token from Cabby.jwt identifies the client to a real cabby with no call to the app's connect;
 # channels then see the identifiers in the token.
 class JwtEndToEndTest < ActiveSupport::TestCase
-  include EndToEnd
+  include ServiceEndToEnd
 
-  setup do
-    skip CabbyServer.skip_message unless CabbyServer.bin
-    @previous_config = Cabby.config
-    @app = AppServer.new.start
-    @clients = []
-    @secret = SecureRandom.hex(16)
-    @calls = RpcCalls.new
-  end
-
-  teardown do
-    @calls&.stop
-    @clients&.each(&:close)
-    @cabby&.stop
-    @app&.stop
-    Cabby.config = @previous_config if @previous_config
-  end
+  setup { @calls = RpcCalls.new }
+  teardown { @calls&.stop }
 
   test "a token in ?jid= connects without connect, and subscribed and actions see its identifiers" do
     start_cabby
@@ -46,8 +31,7 @@ class JwtEndToEndTest < ActiveSupport::TestCase
   end
 
   test "the token in the X-JID header, and a jwt_secret of its own" do
-    start_cabby("--jwt_secret=tokens-only")
-    Cabby.config.jwt_secret = "tokens-only"
+    start_cabby(["--jwt_secret=tokens-only"], "CABBY_JWT_SECRET" => "tokens-only")
     client = WsClient.new(@cabby.ws_url, headers: { "X-JID" => Cabby.jwt(current_user: User.find(1)) })
     @clients << client
 
@@ -69,19 +53,12 @@ class JwtEndToEndTest < ActiveSupport::TestCase
   end
 
   test "a token signed with another key is refused" do
-    start_cabby("--jwt_secret=the-server-key")
-    Cabby.config.jwt_secret = "another-key"
+    start_cabby(["--jwt_secret=the-server-key"], "CABBY_JWT_SECRET" => "another-key")
 
     assert_refused token_client(Cabby.jwt(current_user: User.find(1))), "unauthorized"
   end
 
   private
-
-  def start_cabby(*flags)
-    @cabby = CabbyServer.new("--rpc_host=#{@app.rpc_url}", "--secret=#{@secret}", "--broadcast_adapter=http",
-                             *flags).start
-    Cabby.config = Cabby::Config.new("CABBY_SECRET" => @secret, "CABBY_BROADCAST_URL" => @cabby.broadcast_url)
-  end
 
   def token_client(token)
     WsClient.new("#{@cabby.ws_url}?jid=#{token}").tap { |client| @clients << client }

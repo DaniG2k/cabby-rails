@@ -1,8 +1,9 @@
 require "securerandom"
 require "support/end_to_end"
 
-# A real cabby that takes broadcasts from a service (PostgreSQL, Redis, NATS), with the app
-# broadcasting through the matching broadcaster.
+# A real cabby in front of the dummy app, started by each test with the flags it needs: for
+# broadcasts through a service (PostgreSQL, Redis, NATS) with the matching broadcaster, or for
+# tokens.
 module ServiceEndToEnd
   include EndToEnd
 
@@ -26,7 +27,7 @@ module ServiceEndToEnd
 
   private
 
-  def start_cabby(flags, settings)
+  def start_cabby(flags = [], settings = {})
     secret = SecureRandom.hex(16)
     @cabby = CabbyServer.new("--rpc_host=#{@app.rpc_url}", "--secret=#{secret}", *flags).start
     Cabby.config = Cabby::Config.new(settings.merge("CABBY_SECRET" => secret))

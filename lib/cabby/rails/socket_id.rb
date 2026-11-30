@@ -1,9 +1,9 @@
 module Cabby
   module Rails
-    # Rack middleware in the app's stack (added by the Railtie): the X-Socket-ID header of a request (the
-    # browser client's sessionId) is the current session id while the app handles it, so a
-    # broadcast with `to_others: true` skips the browser that sent the request. The value is
-    # put back when the request ends; work the request hands to a job does not carry it.
+    # Rack middleware the Railtie adds to the app's stack: the X-Socket-ID header of a request
+    # (the browser client's sessionId) is the current session id while the app handles it, so a
+    # broadcast with `to_others: true` skips the browser that sent the request. The value is put
+    # back when the request ends; work the request hands to a job does not carry it.
     class SocketId
       HEADER = "HTTP_X_SOCKET_ID".freeze
 
