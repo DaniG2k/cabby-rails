@@ -35,10 +35,11 @@ module Cabby
       abort "bin/cabby: #{e.message}"
     end
 
-    # The tags of a git repository, from `git ls-remote`.
+    # The tags of a git repository, from `git ls-remote`. After `--`, the repository is read as
+    # an address, whatever it looks like.
     def self.git_tags(repository)
       output, status = Open3.capture2e({ "GIT_TERMINAL_PROMPT" => "0" }, "git", "ls-remote", "--tags", "--refs",
-                                       repository, stdin_data: "")
+                                       "--", repository, stdin_data: "")
       raise Error, cannot_list(output.strip.lines.last&.strip) unless status.success?
 
       output.scan(%r{\trefs/tags/(.+)$}).flatten

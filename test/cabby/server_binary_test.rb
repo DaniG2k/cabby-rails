@@ -87,6 +87,15 @@ class ServerBinaryTest < Minitest::Test
     assert_empty Dir.glob("#{@dir}/*"), "nothing is installed"
   end
 
+  def test_a_download_that_sha256sums_does_not_list_is_refused
+    serve %w[0.5.8], checksums: { "cabby-0.5.8-aarch64-apple-darwin.tar.gz" => nil }
+
+    error = assert_raises(Cabby::ServerBinary::Error) { binary("0.5.8").path }
+
+    assert_includes error.message, "SHA256SUMS does not list cabby-0.5.8-aarch64-apple-darwin.tar.gz"
+    assert_empty Dir.glob("#{@dir}/*"), "nothing is installed"
+  end
+
   def test_a_bad_download_keeps_the_installed_binary
     serve %w[0.5.7 0.5.8], checksums: { "cabby-0.5.8-aarch64-apple-darwin.tar.gz" => "0" * 64 }
     binary("0.5.7").path
@@ -117,6 +126,18 @@ class ServerBinaryTest < Minitest::Test
 
     assert_match(/could not list the Cabby releases.*pin a full version such as #{Cabby::Rails::SERVER_VERSION}/m,
                  error.message)
+  end
+
+  def test_the_repository_is_read_as_an_address_never_as_an_option
+    repository = git_repository(%w[v0.5.8])
+    marker = File.join(File.dirname(@dir, 2), "ran")
+    system("git", "-C", repository, "remote", "add", "origin", repository, exception: true)
+
+    Dir.chdir(repository) do
+      assert_raises(Cabby::ServerBinary::Error) { Cabby::ServerBinary.git_tags("--upload-pack=touch #{marker};") }
+    end
+
+    refute_path_exists marker
   end
 
   def test_without_git_a_partial_version_says_to_pin_a_full_one

@@ -19,7 +19,7 @@ class FakeReleases
 
   attr_reader :requests
 
-  # `checksums` replaces the digests SHA256SUMS lists, by file name.
+  # `checksums` replaces the digests SHA256SUMS lists, by file name; nil leaves the file out.
   def initialize(versions, checksums: {})
     @versions = versions
     @checksums = checksums
@@ -50,7 +50,10 @@ class FakeReleases
   def files(version)
     tarball = archive(format(SCRIPT, version: version))
     archives = TARGETS.to_h { |target| ["cabby-#{version}-#{target}.tar.gz", tarball] }
-    sums = archives.map { |name, data| "#{@checksums.fetch(name) { Digest::SHA256.hexdigest(data) }}  #{name}\n" }
+    sums = archives.filter_map do |name, data|
+      digest = @checksums.fetch(name) { Digest::SHA256.hexdigest(data) }
+      "#{digest}  #{name}\n" if digest
+    end
     archives.merge("SHA256SUMS" => sums.join)
   end
 
