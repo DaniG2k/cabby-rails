@@ -20,7 +20,13 @@ module Cabby
       TURBO = "@hotwired/turbo-rails".freeze
       # A static import, with its module specifier; the names imported may span lines.
       IMPORT = /^[ \t]*import\s*(?:[\w$*{}\s,]+?\s*from\s*)?["']([^"'\n]+)["']/
-      LAYOUTS = "app/views/layouts/**/*".freeze
+      # Where an app renders the meta tags the module reads.
+      VIEWS = %w[app/views/layouts/**/* app/helpers/**/*].freeze
+      URL_TAG = /action_cable(?:_with_jwt)?_meta_tag|action-cable-url/
+      # A hint only: a tag rendered another way is not seen.
+      URL_HINT = "No layout or helper renders action_cable_meta_tag: without it the client connects to /cable " \
+                 "on the app's own host. Add <%= action_cable_meta_tag %> (or action_cable_with_jwt_meta_tag) " \
+                 "to the layout's <head>.".freeze
 
       class_option :turbo, type: :boolean,
                            desc: "Run turbo_stream_from's elements on the client (startTurboStreams). " \
@@ -47,6 +53,7 @@ module Cabby
           say "Other modules share the client: import { cabby } from \"#{NAME}\"."
           say "The server needs a broker (--broker=memory, for example) to recover missed messages." if turbo?
         end
+        say URL_HINT, :yellow unless views.match?(URL_TAG)
       end
 
       private
@@ -66,17 +73,11 @@ module Cabby
         return if imports.first == NAME
         return "#{APPLICATION} imports \"#{NAME}\", but not first." if imports.include?(NAME)
 
-        turbo_problem(imports) if turbo?
+        "#{APPLICATION} does not import #{TURBO}." if turbo? && !imports.include?(TURBO)
       end
 
-      def turbo_problem(imports)
-        return "#{APPLICATION} does not import #{TURBO}." unless imports.include?(TURBO)
-
-        before = imports.take_while { |name| name != TURBO }
-        "#{APPLICATION} imports #{before.join(", ")} before #{TURBO}, which may load it first." if before.any?
-      end
-
-      # application.js with the module imported before its first import, or at its end.
+      # application.js with the module imported before its first import, or at its end: imports are
+      # evaluated in order, each with what it imports, so the module runs before all of them.
       def with_the_import
         application = app_file(APPLICATION)
         return application if imports(application).first == NAME
@@ -96,15 +97,18 @@ module Cabby
                               .result(binding)
       end
 
-      # The token the layouts render: :meta (cabby_token_meta_tag), :url (action_cable_with_jwt_meta_tag),
+      # The layouts and helpers, as one text.
+      def views
+        @views ||= VIEWS.flat_map { |pattern| Dir[File.join(destination_root, pattern)] }
+                        .select { |f| File.file?(f) }.map { |f| File.read(f) }.join("\n")
+      end
+
+      # The token the views render: :meta (cabby_token_meta_tag), :url (action_cable_with_jwt_meta_tag),
       # or nil (action_cable_meta_tag).
       def token
-        return @token if defined?(@token)
-
-        layouts = Dir[File.join(destination_root, LAYOUTS)].select { |f| File.file?(f) }.map { |f| File.read(f) }.join
-        @token = if layouts.include?("cabby_token_meta_tag") then :meta
-                 elsif layouts.include?("action_cable_with_jwt_meta_tag") then :url
-                 end
+        if views.include?("cabby_token_meta_tag") then :meta
+        elsif views.include?("action_cable_with_jwt_meta_tag") then :url
+        end
       end
 
       def client_options

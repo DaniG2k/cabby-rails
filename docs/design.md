@@ -309,10 +309,13 @@ is loaded.
 
 `bin/rails g cabby:client` writes `app/javascript/cabby.js` (the `@cabby/web` client on the URL
 the layout renders, with `refreshToken` when a layout renders a token, and `startTurboStreams`
-with Turbo), imports it first in `app/javascript/application.js` and pins `@cabby/web`,
-`@cabby/web/turbo` and `cabby`. It checks every file before changing any: a missing
-`application.js`, a missing `@hotwired/turbo-rails` import or one with imports before it, or a
-`cabby.js` with other content leaves the app as it was and prints the steps instead.
+with Turbo), imports it before every other import of `app/javascript/application.js` (imports are
+evaluated in order, each with what it imports, so the module runs before turbo-rails whatever
+comes first) and pins `@cabby/web`, `@cabby/web/turbo` and `cabby`. It checks every file before
+changing any: a missing `application.js`, a missing `@hotwired/turbo-rails` import, an
+`import "cabby"` that is not the first, or a `cabby.js` with other content leaves the app as it
+was and prints the steps instead. It reads the layouts and helpers for the meta tags the module
+reads, and when it finds no URL tag it prints a hint to add `action_cable_meta_tag`.
 
 **Instrumentation.** Each RPC call is an `ActiveSupport::Notifications` event `rpc.cabby` with
 `call` (`connect`, `command`, `disconnect`) and `sid`.

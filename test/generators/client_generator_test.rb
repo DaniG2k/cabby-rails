@@ -29,6 +29,7 @@ class ClientGeneratorTest < Rails::Generators::TestCase
   # What cabby:setup has added.
   SETUP_PIN = %(pin "@cabby/web", to: "cabby-web.min.js"\n).freeze
   LAYOUT = "app/views/layouts/application.html.erb".freeze
+  URL_HINT = Cabby::Generators::ClientGenerator::URL_HINT
 
   # The module for an app with Turbo and action_cable_meta_tag (the dummy app has Turbo).
   MODULE = <<~JS.freeze
@@ -178,11 +179,40 @@ class ClientGeneratorTest < Rails::Generators::TestCase
     assert_refused "app/javascript/application.js does not import @hotwired/turbo-rails."
   end
 
-  test "an application.js with imports before turbo-rails is left alone" do
-    write("app/javascript/application.js", %(import "./polyfills"\nimport { a,\n  b } from "lib"\n#{APPLICATION}))
+  test "an application.js with imports before turbo-rails gets the module before all of them" do
+    others = %(import "./polyfills"\nimport { a,\n  b } from "lib"\n)
+    write("app/javascript/application.js", "// first\n#{others}#{TURBO_IMPORT}")
 
-    assert_refused "app/javascript/application.js imports ./polyfills, lib before @hotwired/turbo-rails, " \
-                   "which may load it first."
+    output = run_generator
+
+    assert_file "app/javascript/application.js", %(// first\nimport "cabby"\n#{others}#{TURBO_IMPORT})
+    assert_file "app/javascript/cabby.js", MODULE
+    refute_includes output, "Nothing was changed"
+  end
+
+  test "no hint when a layout renders the URL's meta tag" do
+    output = run_generator
+
+    refute_includes output, URL_HINT
+  end
+
+  test "a hint when no layout or helper renders the URL's meta tag; the files are written" do
+    write(LAYOUT, "<head>\n  <%= csrf_meta_tags %>\n</head>\n")
+
+    output = run_generator
+
+    assert_includes output, URL_HINT
+    assert_file "app/javascript/cabby.js", MODULE
+    assert_file "app/javascript/application.js", APPLICATION.sub(TURBO_IMPORT, %(import "cabby"\n#{TURBO_IMPORT}))
+  end
+
+  test "no hint when a helper renders the URL's meta tag" do
+    write(LAYOUT, "<head>\n  <%= cable_tags %>\n</head>\n")
+    write("app/helpers/application_helper.rb", %(def cable_tags = tag.meta(name: "action-cable-url", content: url)\n))
+
+    output = run_generator
+
+    refute_includes output, URL_HINT
   end
 
   test "an application.js that imports the module after another is left alone" do

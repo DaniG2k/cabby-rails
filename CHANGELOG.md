@@ -11,11 +11,13 @@ browser client is `@cabby/web` 0.3.0.
   `action_cable_with_jwt_meta_tag` and `cabby_token_meta_tag`) and, with Turbo, calls
   `startTurboStreams`; `import "cabby"` as the first import of `app/javascript/application.js`,
   before `@hotwired/turbo-rails`; the pins of `@cabby/web`, `@cabby/web/turbo` and `cabby`.
-  `--skip-turbo` (the default without turbo-rails) writes the client alone. When
-  `application.js` is missing, does not import `@hotwired/turbo-rails` or imports something
-  before it, or `cabby.js` exists with other content, it changes no file and prints the steps to
-  take by hand; with a JavaScript bundler it prints the `npm install` command and the module.
-  Running it again changes nothing. `cabby:setup` points to it.
+  `--skip-turbo` (the default without turbo-rails) writes the client alone. The import goes
+  before every other import, so the module runs first whatever the file imports. When
+  `application.js` is missing, does not import `@hotwired/turbo-rails` or imports `cabby` after
+  something else, or `cabby.js` exists with other content, it changes no file and prints the steps
+  to take by hand; with a JavaScript bundler it prints the `npm install` command and the module.
+  When no layout or helper renders `action_cable_meta_tag` (or `action_cable_with_jwt_meta_tag`),
+  it says to add one. Running it again changes nothing. `cabby:setup` points to it.
 - With it, `to_others: true` and `Cabby::Rails.broadcasting_to_others` leave the page that made a
   request out of the Turbo broadcasts made in that request (Turbo's requests carry the client's
   session id as `X-Socket-ID`); a broadcast made in a job still reaches it. The README no longer

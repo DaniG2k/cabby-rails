@@ -41,13 +41,16 @@ then keeps this element and opens no connection. A `startTurboStreams` call next
 The generator:
 
 - pins `@cabby/web`, `@cabby/web/turbo` (with Turbo) and `cabby` in `config/importmap.rb`;
-- reads the layouts: with `action_cable_with_jwt_meta_tag` or `cabby_token_meta_tag` the client
-  gets `refreshToken: tokenFromPage()` ([Tokens](#tokens));
+- puts `import "cabby"` before every other import of `application.js`, so the module runs before
+  them all;
+- reads the layouts and helpers: with `action_cable_with_jwt_meta_tag` or `cabby_token_meta_tag`
+  the client gets `refreshToken: tokenFromPage()` ([Tokens](#tokens)); with no
+  `action_cable_meta_tag` (or `action_cable_with_jwt_meta_tag`) found it prints a hint to add one,
+  as the client otherwise connects to `/cable` on the app's own host;
 - without turbo-rails (or with `--skip-turbo`) writes the client alone;
 - changes no file when `application.js` is missing, does not import `@hotwired/turbo-rails`,
-  imports something before it, or `cabby.js` exists with other content: it prints why and the
-  steps to take by hand. Do those steps; do not move the app's imports around without reading
-  them;
+  imports `cabby` after something else, or `cabby.js` exists with other content: it prints why
+  and the steps to take by hand;
 - with a JavaScript bundler (no `config/importmap.rb`), prints the `npm install` command and the
   module to write, imported as `import "./cabby"`;
 - changes nothing when run again.

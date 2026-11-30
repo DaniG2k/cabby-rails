@@ -308,9 +308,13 @@ client gets `refreshToken: tokenFromPage()`, which loads the page again in the b
 token when the server answers `token_expired`; with `cabby_token_meta_tag` it also gets
 `token` from that tag. `--skip-turbo` (the default without turbo-rails) leaves the Turbo part out.
 
-It changes no file when one is not as it expects (no `application.js`, an `application.js` that
-does not import `@hotwired/turbo-rails` or imports something before it, a `cabby.js` with other
-content): it prints the reason and each step to take by hand. Running it again changes nothing.
+The import goes before every other import of `application.js`, so the module runs before them
+all, `@hotwired/turbo-rails` and anything that imports it included. The generator changes no file
+when one is not as it expects (no `application.js`, an `application.js` that does not import
+`@hotwired/turbo-rails` or imports `cabby` after something else, a `cabby.js` with other
+content): it prints the reason and each step to take by hand. When no layout or helper renders
+`action_cable_meta_tag` (or `action_cable_with_jwt_meta_tag`), it says to add one: without it the
+client connects to `/cable` on the app's own host. Running it again changes nothing.
 
 ### Turbo Streams on the browser client
 
