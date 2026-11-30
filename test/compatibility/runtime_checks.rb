@@ -117,6 +117,22 @@ class WhisperChannelChecksTest < ActionCable::Channel::TestCase
   end
 end
 
+class LookupChecksTest < ActionCable::Channel::TestCase
+  tests InstanceVariableChannel
+
+  test "a method the check cannot look up is skipped, and the call runs" do
+    subscribe room: "lobby"
+    InstanceVariableChannel.define_singleton_method(:instance_method) { |*| raise NameError, "gone" }
+    begin
+      perform :recall
+    ensure
+      InstanceVariableChannel.singleton_class.remove_method(:instance_method)
+    end
+
+    assert_equal({ "room" => nil }, transmissions.last)
+  end
+end
+
 class ChatChannelChecksTest < ActionCable::Channel::TestCase
   tests ChatChannel
 

@@ -32,7 +32,8 @@ module Cabby
           before = channel.instance_variables
           ran = []
           trace = TracePoint.new(:call) do |tp|
-            ran << tp.defined_class.instance_method(tp.method_id) if tp.self.equal?(channel)
+            method = tp.self.equal?(channel) && method_called(tp.defined_class, tp.method_id)
+            ran << method if method
           end
           trace.enable(target_thread: Thread.current, &)
         ensure
@@ -42,6 +43,14 @@ module Cabby
             raise CompatibilityError, "#{channel.class.name}##{method.name} reads #{name}, " \
                                       "which an earlier call set: #{STATE_HINT}"
           end
+        end
+
+        # The hook runs inside the app's call, where an error would surface as the app's own: a
+        # method that cannot be looked up (removed meanwhile, say) is skipped instead.
+        def method_called(owner, name)
+          owner.instance_method(name)
+        rescue StandardError
+          nil
         end
 
         # The first value a method of the call reads that an earlier call set and this one did not.
