@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-11-30)
 
 Turbo Streams run on the browser client: one connection, Turbo Stream actions recovered after a
 reconnect, and broadcasts to others that leave out the page that made the request. The bundled
@@ -25,7 +25,8 @@ browser client is `@cabby/web` 0.3.0.
 - The gem carries `cabby-web-turbo.min.js` (`@cabby/web/turbo`) next to `cabby-web.min.js`, on
   the asset path and in the precompile list. `rake client:vendor` copies both and records the
   version and commit in each.
-- The bundled browser client is `@cabby/web` 0.3.0; the `npm install` line the generators print
+- The bundled browser client is `@cabby/web` 0.3.0, which also asks again from the same point
+  after a history request that got no answer; the `npm install` line the generators print
   follows the bundled version.
 
 ## 0.3.0 (2026-11-30)
