@@ -20,8 +20,9 @@ bin/rails g cabby:setup
 
 The generator writes `config/cabby.yml`, sets `adapter: cabby` in `config/cable.yml` for
 development and production (test is left alone; the settings of the adapter it replaces, such as
-a Redis `url`, are commented out there), mounts the endpoint in `config/routes.rb`, and prints the
-`cabby` command to run. Running it again changes nothing.
+a Redis `url`, are commented out there), mounts the endpoint in `config/routes.rb`, sets up the
+server for development (see [Run Cabby](#run-cabby)) and prints what is left to do. Running it
+again changes nothing.
 
 ```ruby
 # config/routes.rb (what the generator adds)
@@ -39,6 +40,44 @@ mount Cabby::Rails::RPC => "/_cabby"
 5. App and server share one secret: it authenticates the calls both ways.
 
 ## Run Cabby
+
+In development, `cabby:setup` sets the server up the way the app runs:
+
+| `--development` | Writes | Start with |
+|---|---|---|
+| `bin` | a `cabby:` line in `Procfile.dev`, `bin/cabby` | `bin/dev` |
+| `puma` | `plugin :cabby` in `config/puma.rb`, `bin/cabby` | `CABBY_IN_PUMA=1 bin/rails server` |
+| `docker` | nothing: prints a Docker Compose snippet (`ghcr.io/danig2k/cabby:0.5.8`) | `docker compose up` |
+| `skip` | nothing: prints the command | `cabby ...` |
+
+Without the option it takes `bin` when the app has a `Procfile.dev`, else `puma` when it has a
+`config/puma.rb`, else `skip`; it asks only on a terminal. The command it writes:
+
+```sh
+bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broadcast_adapter=http --turbo_streams --port=8080
+```
+
+`--turbo_streams` comes with Turbo; `--port=8080` because `bin/dev` gives each process a `PORT`,
+which the server reads.
+
+**`bin/cabby`** runs the server with every argument it gets. Its first run downloads the server
+release this gem was tested with (0.5.8) into `bin/dist/` (git-ignored), checked against the
+release's `SHA256SUMS`; later runs start offline. To pin another version, edit the line in
+`bin/cabby`: `"0.5.8"`, or `"0.5"` for the latest 0.5.x. Prebuilt servers exist for Linux
+(x86_64, arm64, glibc) and macOS on Apple silicon; elsewhere, [install the
+server](https://docs.cabbyhq.com/install) another way and run `cabby`.
+
+**`plugin :cabby`** starts the server once Puma has booted and stops it once Puma has stopped
+(Puma 6 or later). Ctrl-C reaches Puma only; the server keeps running across `bin/rails restart`;
+a server left by a killed Puma is stopped at the next start. Settings, after the plugin line:
+
+```ruby
+cabby_command "bin/cabby --port=8080 ..."   # run by the shell, as in Procfile.dev (default: bin/cabby)
+cabby_log "log/cabby.log"                   # default: Puma's output
+cabby_pidfile "tmp/pids/cabby.pid"          # the default
+```
+
+By hand, or in production:
 
 ```sh
 export CABBY_SECRET=$(bin/rails secret)        # or the credentials, see config/cabby.yml
@@ -365,7 +404,9 @@ built with `npm run build`: `bundle exec rake "client:vendor[../cabby-web,0.1.0]
 records the version and commit in its first line.
 
 The end-to-end tests run a real `cabby` binary: the one on your `PATH`, or the one `CABBY_BIN`
-names (they are skipped without one). The broadcaster tests start their own `redis-server` and
+names (they are skipped without one). The Puma plugin tests run the bundled Puma, and Puma 6 and 7
+when they are installed (`gem install puma -v "~> 6.0"`); `bin/cabby`'s tests serve fake
+releases locally (`CABBY_RELEASES_URL`) and need no network. The broadcaster tests start their own `redis-server` and
 `nats-server` on free ports (from the `PATH`, or `REDIS_SERVER_BIN` and `NATS_SERVER_BIN`), and
 use a `cabby_rails_test` database on the local PostgreSQL (`CABBY_TEST_PGHOST`,
 `CABBY_TEST_PGPORT`); each is skipped when missing.

@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+The server runs in development with no manual install.
+
+- `bin/cabby` runs the Cabby server, installed in `bin/dist/` on its first run: the version
+  this gem was tested with (0.5.8) unless the binstub pins another (`"0.5"` takes the latest
+  0.5.x), for Linux x86_64 and arm64 and macOS on Apple silicon, checked against the release's
+  `SHA256SUMS` (a mismatch installs nothing). It replaces the installed server when the pinned
+  version changes, starts offline once installed, and becomes the server, so every argument and
+  signal reaches it. It loads the gem, not Rails.
+- `plugin :cabby` for `config/puma.rb` (Puma 6 or later) starts the server once Puma has booted
+  and stops it once Puma has stopped. It keeps running across `bin/rails restart`, Ctrl-C reaches
+  Puma only, and a server left by a killed Puma is stopped at the next start. Settings:
+  `cabby_command`, `cabby_log`, `cabby_pidfile`.
+- `bin/rails g cabby:setup --development=bin|puma|docker|skip`: a `cabby:` line in
+  `Procfile.dev`, the plugin in `config/puma.rb` (before Solid Queue's), a Docker Compose snippet,
+  or nothing. Without the option it follows the app (`Procfile.dev`, else `config/puma.rb`) and
+  asks only on a terminal. It writes `bin/cabby` and git-ignores `bin/dist/`.
+- The `cabby` command the generator prints adds `--broadcast_adapter=http` (without it the server
+  also looks for Redis) and `--port=8080` (the server reads `PORT`, which `bin/dev` sets).
+- `cabby:setup` puts the import map pin on a line of its own when `config/importmap.rb` lacks a
+  final newline.
 - Presence from a channel: `join_presence(stream = nil, id: user_presence_id, info: user_presence_info)`
   and `leave_presence(id = user_presence_id)`, with `user_presence_id` and `user_presence_info`
   defined by the app. The id is sent as a string. Needs a broker on the server.
