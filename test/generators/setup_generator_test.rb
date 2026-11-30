@@ -77,6 +77,8 @@ class SetupGeneratorTest < Rails::Generators::TestCase
     assert_match(%r{update\s+config/cable.yml}, output)
     assert_includes output, "cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET"
     assert_includes output, "CABBY_SECRET"
+    assert_includes output, "Turbo Streams on the browser client @cabby/web"
+    assert_includes output, "bin/rails g cabby:client"
   end
 
   test "the generated config/cabby.yml holds no secret and loads in every environment" do

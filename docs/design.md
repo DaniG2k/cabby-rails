@@ -307,6 +307,13 @@ saying what to change), creates `config/cable.yml` when there is none, mounts `/
 --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET`, with `--turbo_streams` when Turbo
 is loaded.
 
+`bin/rails g cabby:client` writes `app/javascript/cabby.js` (the `@cabby/web` client on the URL
+the layout renders, with `refreshToken` when a layout renders a token, and `startTurboStreams`
+with Turbo), imports it first in `app/javascript/application.js` and pins `@cabby/web`,
+`@cabby/web/turbo` and `cabby`. It checks every file before changing any: a missing
+`application.js`, a missing `@hotwired/turbo-rails` import or one with imports before it, or a
+`cabby.js` with other content leaves the app as it was and prints the steps instead.
+
 **Instrumentation.** Each RPC call is an `ActiveSupport::Notifications` event `rpc.cabby` with
 `call` (`connect`, `command`, `disconnect`) and `sid`.
 

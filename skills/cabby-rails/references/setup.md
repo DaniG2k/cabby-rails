@@ -21,7 +21,9 @@ Running it again changes nothing (each file reports `identical`).
 | `Procfile.dev` | With `bin`: a `cabby:` line (the file is created with `web: bin/rails server` when missing) |
 | `config/puma.rb` | With `puma`: the plugin block below, before Solid Queue's plugin |
 
-It ends with what is left to do: the secret, and how to start the server.
+It ends with what is left to do: the secret, and how to start the server. It then points to
+`bin/rails g cabby:client`, which sets up the browser client and runs `turbo_stream_from` on it
+([frontend.md](frontend.md)).
 
 ## `--development`: how the server runs in development
 

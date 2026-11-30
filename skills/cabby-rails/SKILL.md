@@ -22,7 +22,8 @@ channels: Cabby calls the app over HTTP (`POST /_cabby/connect`, `/_cabby/comman
 4. `app/channels/application_cable/connection.rb`: the `identified_by` names and how `connect`
    finds the user.
 5. `app/channels/**/*_channel.rb`, `turbo_stream_from` in views, and the JavaScript client:
-   the `@cabby/web` pin in `config/importmap.rb`, or `@rails/actioncable`.
+   the `@cabby/web` pins in `config/importmap.rb`, `app/javascript/cabby.js` (from
+   `bin/rails g cabby:client`), or `@rails/actioncable`.
 6. Deployment files: `config/deploy.yml` (Kamal), `compose.yaml`, `Dockerfile`.
 
 ## Rules that hold everywhere

@@ -55,7 +55,10 @@ end
 | A controller or any Rack endpoint | The request's `X-Socket-ID` header (the gem adds a middleware) |
 | A job, a console, anywhere else | `nil`: `to_others: true` reaches everyone |
 
-- The browser must send `X-Socket-ID` with its requests: [frontend.md](frontend.md).
+- The browser must send `X-Socket-ID` with its requests: [frontend.md](frontend.md). For a Turbo
+  broadcast to leave out the page that made the request, that page must run its
+  `turbo_stream_from` tags on `@cabby/web` (`bin/rails g cabby:client`); with Turbo's own
+  connection it still receives the broadcast.
 - A job does not carry the session id, so Turbo's `broadcast_*_later_to` (and `broadcasts_to`
   in models) reach everyone. Pass the id to the job and use `exclude_socket:` there:
 

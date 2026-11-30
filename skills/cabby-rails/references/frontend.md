@@ -16,25 +16,60 @@ subscriptions itself, with no call to the app.
 | Sets `Turbo.signed_stream_verifier_key` after boot | The server's key no longer matches and Cabby rejects those subscriptions |
 | Wants Turbo's key left alone | `turbo_streams: false` in `config/cabby.yml` (then run the server without `--turbo_streams`, or with `--turbo_streams_secret` set to Turbo's key) |
 
-Turbo keeps its own client; it needs `action_cable_meta_tag` (or
-`action_cable_with_jwt_meta_tag`) in the layout to find the server.
+Turbo keeps its own client unless the app runs `bin/rails g cabby:client` (below); it needs
+`action_cable_meta_tag` (or `action_cable_with_jwt_meta_tag`) in the layout to find the server.
+
+### `turbo_stream_from` on `@cabby/web`
+
+`bin/rails g cabby:client` writes `app/javascript/cabby.js`, which creates the client and calls
+`startTurboStreams` (from `@cabby/web/turbo`), and makes `import "cabby"` the first import of
+`app/javascript/application.js`, before `@hotwired/turbo-rails`. The elements `turbo_stream_from`
+renders then subscribe on that client:
+
+| | Turbo's own connection | After `cabby:client` |
+|---|---|---|
+| The WebSocket Turbo Streams use | Turbo's own, on the base protocol (`actioncable-v1-json`) | the client's, the page's only one, on the extended protocol (`actioncable-v1-ext-json`) |
+| Turbo Stream actions broadcast during a dropped connection | not applied after the reconnect | applied once after the reconnect (the server needs a broker) |
+| `to_others: true` / `Cabby::Rails.broadcasting_to_others` around a Turbo broadcast made in a request | still reaches the page that made the request | leaves that page out |
+| The same, in a job | reaches everyone | reaches everyone |
+
+`startTurboStreams` must run before `@hotwired/turbo-rails` is evaluated: imports run before the
+importing module's own code, so the call lives in its own module, imported first. turbo-rails
+then keeps this element and opens no connection. A `startTurboStreams` call next to
+`import "@hotwired/turbo-rails"` comes too late.
+
+The generator:
+
+- pins `@cabby/web`, `@cabby/web/turbo` (with Turbo) and `cabby` in `config/importmap.rb`;
+- reads the layouts: with `action_cable_with_jwt_meta_tag` or `cabby_token_meta_tag` the client
+  gets `refreshToken: tokenFromPage()` ([Tokens](#tokens));
+- without turbo-rails (or with `--skip-turbo`) writes the client alone;
+- changes no file when `application.js` is missing, does not import `@hotwired/turbo-rails`,
+  imports something before it, or `cabby.js` exists with other content: it prints why and the
+  steps to take by hand. Do those steps; do not move the app's imports around without reading
+  them;
+- with a JavaScript bundler (no `config/importmap.rb`), prints the `npm install` command and the
+  module to write, imported as `import "./cabby"`;
+- changes nothing when run again.
 
 ## `@cabby/web`
 
-The gem carries Cabby's browser client, `@cabby/web` 0.2.0, as an asset
-(`app/assets/javascripts/cabby-web.min.js`; its first line names the version). With import maps, `bin/rails g cabby:setup` pins it, and
-there is nothing to install. An app with a JavaScript bundler installs it with the
-`npm install` command the generator prints. `@rails/actioncable` keeps working too.
+The gem carries Cabby's browser client, `@cabby/web` 0.3.0, as assets
+(`app/assets/javascripts/cabby-web.min.js` and `cabby-web-turbo.min.js`; their first lines name
+the version). With import maps, `bin/rails g cabby:setup` pins it, and there is nothing to
+install. An app with a JavaScript bundler installs it with the `npm install` command the
+generators print. `@rails/actioncable` keeps working too.
+
+One client per page: after `bin/rails g cabby:client`, import it from `cabby` rather than calling
+`createClient` again, which would open a second connection.
 
 ```erb
 <%= action_cable_meta_tag %>
 ```
 
 ```js
-import { createClient } from "@cabby/web";
+import { cabby } from "cabby";                       // app/javascript/cabby.js, from cabby:client
 
-const url = document.querySelector('meta[name="action-cable-url"]')?.content ?? "/cable";
-const cabby = createClient(url);
 const chat = cabby.channel("ChatChannel", { room: "lobby" });
 
 chat.on("message", (data) => console.log(data));
@@ -85,18 +120,14 @@ const other = createClient(url, { token, refreshToken: tokenFromPage() });   // 
 ### `X-Socket-ID`, for `to_others: true`
 
 `cabby.sessionId` is the session id `to_others:` and `exclude_socket:` skip. It is set once the
-client is connected and can change after a reconnect, so read it for each request:
+client is connected and can change after a reconnect. `startTurboStreams` sends it with Turbo's
+requests; the page's own `fetch` calls read it for each request:
 
 ```js
-// Turbo's requests (links, forms)
-document.addEventListener("turbo:before-fetch-request", (event) => {
-  if (cabby.sessionId) event.detail.fetchOptions.headers["X-Socket-ID"] = cabby.sessionId;
-});
-
-// the page's own fetch calls
 fetch("/messages", { method: "POST", headers: { "X-Socket-ID": cabby.sessionId ?? "" }, body });
 ```
 
-The id names this client's connection, so what is skipped is this client's own subscriptions. A
-`turbo_stream_from` tag subscribes through Turbo's own connection, which has no id to send: a
-Turbo broadcast still reaches the page that made the request there.
+The id names this client's connection, so what is skipped is this client's own subscriptions,
+`turbo_stream_from` tags included once they run on the client (`cabby:client`). Without it they
+subscribe through Turbo's own connection, which has no id to send: a Turbo broadcast still reaches
+the page that made the request there.

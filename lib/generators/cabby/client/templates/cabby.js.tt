@@ -1,0 +1,24 @@
+// The app's Cabby client (@cabby/web), on the WebSocket URL the layout renders.
+<% if turbo? -%>
+// application.js imports this module before @hotwired/turbo-rails, so turbo_stream_from's
+// elements subscribe on this client: one connection, missed Turbo Stream actions applied after a
+// reconnect, and its session id sent with Turbo's requests (X-Socket-ID) for to_others: true.
+<% end -%>
+import { createClient<%= ", tokenFromPage" if token %> } from "@cabby/web"
+<% if turbo? -%>
+import { startTurboStreams } from "@cabby/web/turbo"
+<% end -%>
+
+const url = document.querySelector('meta[name="action-cable-url"]')?.content ?? "/cable"
+<% if token == :meta -%>
+const token = document.querySelector('meta[name="cabby-token"]')?.content
+<% end -%>
+
+<% if token -%>
+// When the token expires, a new one from the page, loaded again in the background.
+<% end -%>
+export const cabby = createClient(url<%= client_options %>)
+<% if turbo? -%>
+
+startTurboStreams(cabby)
+<% end -%>

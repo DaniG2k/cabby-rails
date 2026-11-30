@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+Turbo Streams run on the browser client: one connection, Turbo Stream actions recovered after a
+reconnect, and broadcasts to others that leave out the page that made the request. The bundled
+browser client is `@cabby/web` 0.3.0.
+
+- `bin/rails g cabby:client`: `app/javascript/cabby.js`, which creates the `@cabby/web` client
+  from the layout's `action_cable_meta_tag` (with `refreshToken: tokenFromPage()` for
+  `action_cable_with_jwt_meta_tag` and `cabby_token_meta_tag`) and, with Turbo, calls
+  `startTurboStreams`; `import "cabby"` as the first import of `app/javascript/application.js`,
+  before `@hotwired/turbo-rails`; the pins of `@cabby/web`, `@cabby/web/turbo` and `cabby`.
+  `--skip-turbo` (the default without turbo-rails) writes the client alone. When
+  `application.js` is missing, does not import `@hotwired/turbo-rails` or imports something
+  before it, or `cabby.js` exists with other content, it changes no file and prints the steps to
+  take by hand; with a JavaScript bundler it prints the `npm install` command and the module.
+  Running it again changes nothing. `cabby:setup` points to it.
+- With it, `to_others: true` and `Cabby::Rails.broadcasting_to_others` leave the page that made a
+  request out of the Turbo broadcasts made in that request (Turbo's requests carry the client's
+  session id as `X-Socket-ID`); a broadcast made in a job still reaches it. The README no longer
+  asks for a `turbo:before-fetch-request` listener.
+- The gem carries `cabby-web-turbo.min.js` (`@cabby/web/turbo`) next to `cabby-web.min.js`, on
+  the asset path and in the precompile list. `rake client:vendor` copies both and records the
+  version and commit in each.
+- The bundled browser client is `@cabby/web` 0.3.0; the `npm install` line the generators print
+  follows the bundled version.
+
 ## 0.3.0 (2026-11-30)
 
 The server runs in development with no manual install, and Rails channels get presence,

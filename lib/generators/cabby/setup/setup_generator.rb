@@ -1,5 +1,6 @@
 require "rails/generators"
 require "yaml"
+require "generators/cabby/helpers"
 
 module Cabby
   module Generators
@@ -7,13 +8,13 @@ module Cabby
     # browser client's import map pin, how the server runs in development (--development), and
     # the cabby command that matches. Running it again changes nothing.
     class SetupGenerator < ::Rails::Generators::Base
+      include Helpers
+
       source_root File.expand_path("templates", __dir__)
 
       ENVIRONMENTS = %w[development production].freeze
       MOUNT = %(  mount Cabby::Rails::RPC => "/_cabby"\n).freeze
-      PIN = %(pin "@cabby/web", to: "cabby-web.min.js"\n).freeze
-      OWN_PIN = %r{^\s*pin\s+["']@cabby/web["']}
-      BUNDLER_INSTALL = "npm install github:DaniG2k/cabby-web#v0.2.0".freeze
+      PIN = Helpers.pin("@cabby/web").freeze
 
       DEVELOPMENT = %w[bin puma docker skip].freeze
       RPC_HOST = "http://localhost:3000/_cabby".freeze
@@ -41,14 +42,9 @@ module Cabby
         return copy_file("cable.yml", "config/cable.yml") unless original
 
         edited = CableYaml.new(original).with_adapter(ENVIRONMENTS)
-        if edited.nil?
-          @cable_instructions = true
-        elsif edited == original
-          say_status :identical, "config/cable.yml"
-        else
-          File.write(File.join(destination_root, "config/cable.yml"), edited) unless options[:pretend]
-          say_status :update, "config/cable.yml"
-        end
+        return @cable_instructions = true unless edited
+
+        update_file "config/cable.yml", edited
       end
 
       def mount_the_endpoint
@@ -61,9 +57,9 @@ module Cabby
 
       # Only for apps with an import map; one that pins @cabby/web itself keeps its pin.
       def pin_the_browser_client
-        return @bundler_instructions = true unless app_file("config/importmap.rb")
+        return @bundler_instructions = true unless app_file(IMPORTMAP)
 
-        append_line "config/importmap.rb", PIN, present: OWN_PIN
+        pin "@cabby/web"
       end
 
       def run_the_server_in_development
@@ -85,7 +81,7 @@ module Cabby
         end
         if @bundler_instructions
           say "No config/importmap.rb: with a JavaScript bundler, install the browser client with " \
-              "`#{BUNDLER_INSTALL}`."
+              "`#{bundler_install}`."
         end
         say <<~TEXT
           Next:
@@ -97,6 +93,8 @@ module Cabby
             2. #{start_instructions.gsub("\n", "\n     ")}
 
             3. Browsers connect to ws://localhost:8080/cable (url in config/cabby.yml).
+
+          #{client_suggestion}: bin/rails g cabby:client
         TEXT
       end
 
@@ -120,6 +118,13 @@ module Cabby
       end
 
       def interactive? = $stdin.tty? && $stdout.tty?
+
+      def client_suggestion
+        return "The browser client @cabby/web in a module of the app" unless turbo_loaded?
+
+        "Turbo Streams on the browser client @cabby/web (one connection, missed messages applied after a " \
+          "reconnect, to_others leaving out the page that made the request)"
+      end
 
       def add_to_procfile
         install_the_binstub
@@ -179,7 +184,7 @@ module Cabby
       def server_settings(rpc_host)
         settings = { rpc_host: rpc_host, secret: "$CABBY_SECRET", broadcast_adapter: "http" }
         # The server confirms Turbo Stream subscriptions itself with the key the gem gives Turbo.
-        settings[:turbo_streams] = true if defined?(::Turbo)
+        settings[:turbo_streams] = true if turbo_loaded?
         settings
       end
 
@@ -213,21 +218,6 @@ module Cabby
               environment:
           #{server.map { |line| "      #{line}" }.join("\n")}
         YAML
-      end
-
-      def app_file(path)
-        full = File.join(destination_root, path)
-        File.read(full) if File.exist?(full)
-      end
-
-      # Adds `line` at the end of `path` unless the file matches `present`, after the newline the
-      # file may lack at its end. A missing file is created, with `initial` first.
-      def append_line(path, line, present:, initial: "")
-        text = app_file(path)
-        return say_status(:identical, path) if text&.match?(present)
-        return create_file(path, initial + line) unless text
-
-        append_to_file path, text.empty? || text.end_with?("\n") ? line : "\n#{line}"
       end
 
       # Sets `adapter: cabby` in some sections of a cable.yml, line by line so comments, anchors

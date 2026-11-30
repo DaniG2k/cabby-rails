@@ -132,6 +132,18 @@ The server not running at all gives the same `failed:` line.
 - The app's `broadcast_adapter` and the server's `--broadcast_adapter` differ.
 - `to_others:` or `exclude_socket:` skipped the only client watching.
 
+### `to_others: true`, and the page that made the request still gets the Turbo broadcast
+
+- The page's `turbo_stream_from` tags run on Turbo's own connection, which sends no session id:
+  run `bin/rails g cabby:client` ([frontend.md](frontend.md)). In the browser's network panel, the
+  page then has one WebSocket, on `actioncable-v1-ext-json`, and Turbo's requests carry
+  `X-Socket-ID`.
+- `app/javascript/cabby.js` is not the first import of `application.js`, so turbo-rails defined
+  the element first: the console shows the error `startTurboStreams` throws, and the page has a
+  second WebSocket, on `actioncable-v1-json`.
+- The broadcast is made in a job (`broadcast_*_later_to`, `broadcasts_to`): jobs do not carry the
+  session id ([broadcasting.md](broadcasting.md)).
+
 ### `Cabby::ConfigurationError` at boot or at the first broadcast
 
 | Message starts with | Fix |

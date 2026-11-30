@@ -1,33 +1,56 @@
 require "test_helper"
 
-# The @cabby/web client the gem carries, as an app with import maps gets it.
+# The @cabby/web files the gem carries (the client and its Turbo stream source), as an app with
+# import maps gets them.
 class BrowserClientTest < ActionDispatch::IntegrationTest
-  FILE = File.expand_path("../../app/assets/javascripts/cabby-web.min.js", __dir__)
-  BANNER = %r{\A/\*! @cabby/web (\d+\.\d+\.\d+) \| MIT License \| https://github\.com/DaniG2k/cabby-web \| commit ([0-9a-f]{40}) \*/\n}
+  FILES = Cabby::Rails::BrowserClient::FILES
 
-  test "the gem carries the client, with the cabby-web version and commit it was built from" do
-    assert File.file?(FILE), "#{FILE} is missing: rake client:vendor[<cabby-web checkout>,<version>]"
-    refute_predicate File.size(FILE), :zero?, "#{FILE} is empty"
-    assert_match BANNER, File.read(FILE)
+  test "the gem carries both files, each with the cabby-web version and commit it was built from" do
+    first_lines = FILES.map do |name, file|
+      path = File.join(Cabby::Rails::BrowserClient::DIR, file)
+
+      assert File.file?(path), "#{path} is missing: rake client:vendor[<cabby-web checkout>,<version>]"
+      assert_match banner(name), File.read(path)
+      File.foreach(path).first
+    end
+
+    assert_equal 1, first_lines.map { |line| line.sub(%r{\A/\*! \S+}, "") }.uniq.size,
+                 "both files come from one version and commit: #{first_lines.inspect}"
+    assert_equal first_lines.first[%r{@cabby/web (\S+)}, 1], Cabby::Rails::BrowserClient.version
   end
 
-  test "the client is on the app's asset path" do
-    asset = Rails.application.assets.load_path.find("cabby-web.min.js")
+  test "both files are on the app's asset path" do
+    FILES.each_value do |file|
+      asset = Rails.application.assets.load_path.find(file)
 
-    assert asset, "cabby-web.min.js is not on the asset path"
-    assert_equal FILE, asset.path.to_s
+      assert asset, "#{file} is not on the asset path"
+      assert_equal File.join(Cabby::Rails::BrowserClient::DIR, file), asset.path.to_s
+    end
   end
 
-  test "the pin cabby:setup writes resolves to the client, served as JavaScript" do
+  test "both files are precompiled" do
+    assert_empty FILES.values - Rails.application.config.assets.precompile
+  end
+
+  test "the pins cabby:setup and cabby:client write resolve to the files, served as JavaScript" do
     imports = JSON.parse(Rails.application.importmap.to_json(resolver: ActionController::Base.helpers))["imports"]
-    path = imports.fetch("@cabby/web")
 
-    assert_match %r{\A/assets/cabby-web\.min-\w+\.js\z}, path
+    FILES.each do |name, file|
+      path = imports.fetch(name)
 
-    get path
+      assert_match %r{\A/assets/#{Regexp.escape(file.delete_suffix(".js"))}-\w+\.js\z}, path
 
-    assert_equal 200, response.status
-    assert_equal "text/javascript", response.media_type
-    assert_match BANNER, response.body
+      get path
+
+      assert_equal 200, response.status
+      assert_equal "text/javascript", response.media_type
+      assert_match banner(name), response.body
+    end
+  end
+
+  private
+
+  def banner(name)
+    %r{\A/\*! #{Regexp.escape(name)} (\d+\.\d+\.\d+) \| MIT License \| https://github\.com/DaniG2k/cabby-web \| commit ([0-9a-f]{40}) \*/\n}
   end
 end

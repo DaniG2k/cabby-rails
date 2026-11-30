@@ -2,6 +2,7 @@ require "test_helper"
 require "open3"
 require "rails/generators"
 require "generators/cabby/setup/setup_generator"
+require "generators/cabby/client/client_generator"
 require "cabby/rails/rubocop"
 require "puma/plugin/cabby"
 require "support/cabby_server"
@@ -18,7 +19,8 @@ class SkillTest < ActiveSupport::TestCase
   # Names in inline code that are the browser's, not the client's.
   BROWSER_NAMES = %w[querySelector addEventListener fetchOptions].freeze
   LIB_FILES = Dir[File.expand_path("../../lib/**/*.rb", __dir__)].freeze
-  CLIENT = File.expand_path("../../app/assets/javascripts/cabby-web.min.js", __dir__)
+  CLIENT_FILES = Cabby::Rails::BrowserClient::FILES.values.map { |f| File.join(Cabby::Rails::BrowserClient::DIR, f) }
+  GENERATORS = [Cabby::Generators::SetupGenerator, Cabby::Generators::ClientGenerator].freeze
 
   test "the front matter has what the agent-skills format asks for" do
     matter = front_matter
@@ -42,7 +44,8 @@ class SkillTest < ActiveSupport::TestCase
   test "every relative link resolves inside the skill, anchors included" do
     markdown.each_key do |file|
       links(file).each do |target, anchor|
-        path = File.expand_path(target.empty? ? file : target, File.dirname(File.join(ROOT, file)))
+        # An anchor alone points into the file itself.
+        path = File.expand_path(target.empty? ? File.basename(file) : target, File.dirname(File.join(ROOT, file)))
 
         assert path.start_with?("#{ROOT}/") && File.file?(path), "#{file}: #{target} does not resolve"
         assert_includes anchors(File.read(path)), anchor, "#{file}: no ##{anchor} in #{target}" if anchor
@@ -57,8 +60,10 @@ class SkillTest < ActiveSupport::TestCase
     named.each { |path| assert File.file?(File.join(ROOT, path)), "no #{path} in the skill" }
   end
 
-  test "every flag is the server's or the generator's" do
-    known = server_help.scan(/--([\w-]+)/).flatten + Cabby::Generators::SetupGenerator.class_options.keys.map(&:to_s)
+  test "every flag is the server's or a generator's" do
+    options = GENERATORS.flat_map { |generator| generator.class_options.values }
+    known = server_help.scan(/--([\w-]+)/).flatten +
+            options.flat_map { |option| [option.name, *("skip-#{option.name}" if option.boolean?)] }
     # RuboCop's own flags, on its command line.
     used = text.lines.grep_v(/\brubocop\b/).join.scan(/(?<![\w-])--([a-z][\w-]*)/).flatten.uniq
 
@@ -115,19 +120,18 @@ class SkillTest < ActiveSupport::TestCase
   test "the versions are the ones the gem ships" do
     images = text.scan(%r{ghcr\.io/danig2k/cabby:(\d[\w.]*\w)}).flatten.uniq
     clients = text.scan(%r{`@cabby/web` (\d+\.\d+\.\d+)}).flatten.uniq
-    banner = File.foreach(CLIENT).first
 
     assert_equal [Cabby::Rails::SERVER_VERSION], images
-    assert_equal [banner[%r{@cabby/web (\S+)}, 1]], clients, "the bundled client: #{banner}"
+    assert_equal [Cabby::Rails::BrowserClient.version], clients, "the bundled client"
   end
 
   test "the browser client's names are in the bundled client" do
-    client = File.read(CLIENT)
+    client = CLIENT_FILES.map { |file| File.read(file) }.join("\n")
     javascript = (blocks("js").join("\n") + inline_code.join("\n")).gsub(%r{//.*$}, "")
     names = javascript.scan(/\b[a-z]+(?:[A-Z][a-z0-9]*)+\b/).uniq - BROWSER_NAMES
 
     refute_empty names
-    assert_empty names.reject { |name| client.match?(/\b#{name}\b/) }, "not in cabby-web.min.js"
+    assert_empty names.reject { |name| client.match?(/\b#{name}\b/) }, "not in the bundled client"
   end
 
   test "the Rails log lines are messages of the gem or of Action Cable" do

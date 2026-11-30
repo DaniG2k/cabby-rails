@@ -1,16 +1,18 @@
 require "fileutils"
 require "json"
 require "open3"
+require_relative "../lib/cabby/rails/browser_client"
 
-# Copies the single-file build of @cabby/web (dist/cabby-web.min.js) from a cabby-web checkout
-# into the gem, with the commit it was built from added to its banner. The checkout must be at
-# the stated version, committed, and built (npm run build).
+# Copies the single-file builds of @cabby/web (dist/cabby-web.min.js, the client, and
+# dist/cabby-web-turbo.min.js, its Turbo stream source) from a cabby-web checkout into the gem,
+# with the commit they were built from added to each banner. The checkout must be at the stated
+# version, committed, and built (npm run build); both files are checked before either is written.
 class ClientVendor
   class Error < StandardError; end
 
-  TARGET = File.expand_path("../app/assets/javascripts/cabby-web.min.js", __dir__)
+  FILES = Cabby::Rails::BrowserClient::FILES
 
-  def initialize(checkout:, version:, target: TARGET)
+  def initialize(checkout:, version:, target: Cabby::Rails::BrowserClient::DIR)
     @checkout = File.expand_path(checkout)
     @version = version.to_s
     @target = target
@@ -21,8 +23,11 @@ class ClientVendor
     raise Error, "#{@checkout} has uncommitted changes" unless git("status", "--porcelain").empty?
 
     commit = git("rev-parse", "HEAD").strip
-    FileUtils.mkdir_p(File.dirname(@target))
-    File.write(@target, built.sub(%r{ \*/\n}, " | commit #{commit} */\n"))
+    sources = FILES.to_h { |name, file| [file, built(name, file)] }
+    FileUtils.mkdir_p(@target)
+    sources.each do |file, source|
+      File.write(File.join(@target, file), source.sub(%r{ \*/\n}, " | commit #{commit} */\n"))
+    end
     commit
   end
 
@@ -35,12 +40,13 @@ class ClientVendor
     raise Error, "#{@checkout} is @cabby/web #{package["version"]}, not #{@version}"
   end
 
-  def built
-    path = File.join(@checkout, "dist/cabby-web.min.js")
+  # dist/<file>, whose banner names the import name and the version.
+  def built(name, file)
+    path = File.join(@checkout, "dist", file)
     raise Error, "#{path} is missing: run npm run build in #{@checkout}" unless File.file?(path)
 
     source = File.read(path)
-    banner = "/*! @cabby/web #{@version} | MIT License | https://github.com/DaniG2k/cabby-web */\n"
+    banner = "/*! #{name} #{@version} | MIT License | https://github.com/DaniG2k/cabby-web */\n"
     raise Error, "#{path} was not built for #{@version}: run npm run build" unless source.start_with?(banner)
 
     source
