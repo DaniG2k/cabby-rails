@@ -29,6 +29,18 @@ module CabbyTestHelpers
     Rails.env = previous
   end
 
+  # Waits for the block to be true; after `timeout` seconds, fails with `what` and the text
+  # `details` returns (a log, for example).
+  def wait_until(what, timeout: 10, details: -> {})
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+    until yield
+      if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        flunk "timed out waiting for #{what}:\n#{details.call}"
+      end
+      sleep 0.05
+    end
+  end
+
   def log_output = Dummy::LOG.string
 
   def clear_log

@@ -40,13 +40,5 @@ module ServiceEndToEnd
     end
   end
 
-  def wait_until(what, timeout: 10)
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
-    until yield
-      if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
-        flunk "timed out waiting for #{what}:\n#{@cabby&.log_text}"
-      end
-      sleep 0.05
-    end
-  end
+  def wait_until(what, timeout: 10, &) = super(what, timeout: timeout, details: -> { @cabby&.log_text }, &)
 end

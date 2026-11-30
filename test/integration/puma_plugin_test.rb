@@ -7,7 +7,7 @@ require "support/cabby_server"
 # bundled one, and Puma 6 and 7 when `gem install puma -v "~> 6.0"` and "~> 7.0" put them
 # there). The server is a small script that records its pid, arguments and the signals it gets
 # in FAKE_CABBY_EVENTS.
-class PumaPluginTest < Minitest::Test
+class PumaPluginTest < ActiveSupport::TestCase
   LIB = File.expand_path("../../lib", __dir__)
   BUNDLED = Gem.loaded_specs.fetch("puma").version
   PUMAS = ["~> 6.0", "~> 7.0", "= #{BUNDLED}"].uniq { |requirement| requirement[/\d+/] }.freeze
@@ -263,14 +263,8 @@ class PumaPluginTest < Minitest::Test
     puma_log
   end
 
-  def wait_until
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + WAIT
-    until yield
-      if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
-        flunk "timed out; Puma's log:\n#{puma_log}\nevents:\n#{events.join("\n")}"
-      end
-      sleep 0.05
-    end
+  def wait_until(what = "Puma and the server", &)
+    super(what, timeout: WAIT, details: -> { "Puma's log:\n#{puma_log}\nevents:\n#{events.join("\n")}" }, &)
   end
 
   def alive?(pid)
