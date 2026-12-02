@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.2 (2026-12-02)
+
+`bin/cabby` installs Cabby 0.6.0, and `cabby:setup` gives Turbo Streams a key of their own.
+
+- `bin/cabby` and the Docker image that `cabby:setup` suggests are Cabby 0.6.0, which changes
+  some defaults: the README's "Upgrading to Cabby 0.6" says what a Rails app may have to change.
+  A partial pin takes the latest release of its minor version: `"0.6"` takes the latest 0.6.x.
+- `cabby:setup`, in apps with Turbo: `config/cabby.yml` reads `turbo_streams_secret` from
+  `CABBY_TURBO_STREAMS_SECRET` (or the credentials), the server command adds
+  `--turbo_streams_secret=$CABBY_TURBO_STREAMS_SECRET`, the Docker Compose snippet gives the
+  variable to the app and the server alike, and the next steps export it. With one key, a page's
+  Turbo Streams name is also a `$pubsub` signed name, which gives presence on its stream, and
+  Cabby 0.6 warns about it at startup. Apps set up before keep working; the README says how to
+  switch.
+- `none` for `streams_secret` or `turbo_streams_secret` turns that key off, with no fallback to
+  `secret`, as Cabby does: with `turbo_streams_secret: none` the gem gives Turbo no key (it gave
+  it the secret), and with `streams_secret: none` `Cabby.sign_stream` raises
+  `Cabby::ConfigurationError`.
+- README and skill: whispers reach only the subscriptions that take whispers on their stream
+  (`--whisper_compat_0_5` while 0.5 and 0.6 servers run side by side), and an upgrade table for
+  the Turbo Streams key, server-generated session ids, Redis certificates checked over TLS, the
+  pending size limit for SSE, Durable Streams and Pusher clients, and NATS reconnects without a
+  limit.
+
 ## 0.5.1 (2026-11-30)
 
 The bundled browser client is `@cabby/web` 0.4.1, and `bin/cabby` installs Cabby 0.5.11.
