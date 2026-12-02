@@ -84,4 +84,18 @@ INF Accept broadcast requests at http://0.0.0.0:8090/_broadcast (authorization r
 INF Handle WebSocket connections at http://0.0.0.0:8080/cable
 ```
 
+## From Cabby 0.5 to 0.6
+
+| If the app | Then |
+|---|---|
+| Reads whispers in a channel that streams from the stream without `whisper: true` | Add `whisper: true` there ([channels.md](channels.md#whispers)) |
+| Runs 0.5 and 0.6 servers side by side while upgrading | `--whisper_compat_0_5` on the 0.6 servers until the last 0.5 one is gone |
+| Signs Turbo Streams names with the secret | `CABBY_TURBO_STREAMS_SECRET` for the app and the server ([frontend.md](frontend.md#turbo-streams)) |
+| Relies on a proxy's `X-Request-ID` being the session id | `--request_id_as_session_id`: the server now generates every session id |
+| Connects Cabby to Redis over TLS with a self-signed or private CA certificate | `--redis_tls_ca_cert_path`, or `--redis_tls_verify=false` |
+| Has SSE, Durable Streams or Pusher clients that fall more than 1 MiB behind | A larger `--ws_max_pending_size`, or they are disconnected as slow |
+| Limits NATS reconnects in a server configuration file (`[nats]`) | Remove the limit: the server keeps reconnecting by default, and with one it exits once the attempts run out |
+
+All of it: <https://docs.cabbyhq.com/upgrading-to-0-6>.
+
 More hosts (Docker Compose, Fly.io, proxies, open file limits): <https://docs.cabbyhq.com/deploy>.

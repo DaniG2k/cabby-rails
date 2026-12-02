@@ -169,7 +169,8 @@ broadcasts are not affected.
 ## Presence and whispers
 
 - No presence events: the server needs a broker ([channels.md](channels.md)).
-- Whispers do not reach the others: the subscription has no `whisper: true` stream.
+- Whispers do not reach the others: the sending subscription has no `whisper: true` stream, or
+  the receiving one does not take whispers on that stream (it needs `whisper: true` too).
 
   ```cabby-log
   DBG whisper stream not found
@@ -186,4 +187,5 @@ broadcasts are not affected.
 | `bin/cabby` | `bin/cabby: there is no prebuilt Cabby server for ...` | Install the server another way and run `cabby` |
 | `bin/cabby` | `bin/cabby: could not download ...` | The first run needs the network (or the mirror in `CABBY_RELEASES_URL`) |
 | Server | `ERR failed to connect to Redis` | The command lacks `--broadcast_adapter=http`, so the server also reads Redis |
+| Server | `ERR failed to connect to Redis ... error="invalid peer certificate: ..."` | Cabby checks the certificate of a `rediss://` server: give its CA with `--redis_tls_ca_cert_path`, or `--redis_tls_verify=false` |
 | Server | `WRN Turbo Streams signed names are also accepted by $pubsub ...` | Turbo Streams names are signed with the secret: give Turbo a key of its own ([frontend.md](frontend.md)) |

@@ -13,7 +13,7 @@ class ChatChannel < ApplicationCable::Channel
 
   def subscribed
     self.room = params[:room]
-    stream_from "chat_#{room}", whisper: true   # clients' whispers reach the other subscribers
+    stream_from "chat_#{room}", whisper: true   # takes whispers, and sends them to the others
     join_presence                               # on the first stream this call started
   end
 
@@ -118,10 +118,14 @@ kept per server node.
 {"command":"whisper","identifier":"{\"channel\":\"ChatChannel\",\"room\":\"lobby\"}","data":{"typing":true}}
 ```
 
-(`subscription.whisper({ typing: true })` in `@cabby/web`) and the stream's other subscribers
-receive `"message":{"typing":true}`. Cabby does not call the app for a whisper, does not send it
-back to its sender, and works with or without a broker.
+(`subscription.whisper({ typing: true })` in `@cabby/web`) and the other subscriptions that take
+whispers on that stream receive `"message":{"typing":true}`. Cabby does not call the app for a
+whisper, does not send it back to its sender, and works with or without a broker.
 
 - One whisper stream per subscription: the last `whisper: true` wins, and stopping that stream
   stops the whispers.
-- Without `whisper: true`, Cabby drops the subscription's whispers.
+- Without `whisper: true`, Cabby drops the subscription's whispers, and the subscription receives
+  none: a channel streaming from the stream without it, or a Turbo Streams subscription to the
+  same stream, gets no whispers (Cabby 0.6 and later; 0.5 sent them to every subscriber).
+- While 0.5 and 0.6 servers run side by side during an upgrade, start the 0.6 ones with
+  `--whisper_compat_0_5`, and remove it once the last 0.5 server is gone.

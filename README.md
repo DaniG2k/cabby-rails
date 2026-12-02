@@ -463,7 +463,7 @@ Presence and whispers need no setup in the channel; presence needs a broker
 ```ruby
 class ChatChannel < ApplicationCable::Channel
   def subscribed
-    stream_from "chat_#{params[:room]}", whisper: true   # whispers reach the other subscribers
+    stream_from "chat_#{params[:room]}", whisper: true   # takes whispers, and sends them to the others
     join_presence                                       # on the first stream of this call
   end
 
@@ -486,6 +486,10 @@ end
   `@rails/actioncable` it drops one after the same time.
 - One whisper stream per subscription: the last `whisper: true` wins, and stopping that stream
   stops the whispers. Without `whisper: true` Cabby drops them.
+- A whisper reaches only the subscriptions that take whispers on its stream (`whisper: true`, or
+  `$pubsub` with `--streams_whisper`), never its sender. A Turbo Streams subscription to the same
+  stream, or a channel streaming from it without `whisper: true`, does not receive it (Cabby 0.6;
+  0.5 sent it to every subscriber).
 
 What does not work in this model, each call having a new instance:
 
@@ -521,6 +525,21 @@ require "cabby/rails/compatibility"
 Such code then raises `Cabby::CompatibilityError` where it runs, on Cabby and in
 `ActionCable::Channel::TestCase` tests, where a channel also stops keeping its instance variables
 from one call to the next. Code that works is left alone.
+
+## Upgrading to Cabby 0.6
+
+Since cabby-rails 0.5.2, `bin/cabby` and the suggested image are Cabby 0.6.0. What a Rails app
+may have to change ([all of it](https://docs.cabbyhq.com/upgrading-to-0-6)):
+
+| If the app | Then |
+|---|---|
+| Reads whispers in a channel that streams from the stream without `whisper: true` | Add `whisper: true` there: a whisper now reaches only the subscriptions that take whispers |
+| Runs 0.5 and 0.6 servers side by side while upgrading | `--whisper_compat_0_5` on the 0.6 servers until the last 0.5 one is gone |
+| Signs Turbo Streams names with the secret | A key of its own, `CABBY_TURBO_STREAMS_SECRET` ([Turbo](#turbo)), or a warning at each start |
+| Relies on a proxy's `X-Request-ID` being the session id (`Cabby::Rails.current_sid`, `sid=` in the logs) | `--request_id_as_session_id`: the server now generates every session id |
+| Connects Cabby to Redis over TLS with a self-signed or private CA certificate | `--redis_tls_ca_cert_path`, or `--redis_tls_verify=false`: the server now checks the certificate |
+| Has SSE, Durable Streams or Pusher clients that fall more than 1 MiB behind | A larger `--ws_max_pending_size`: they are now disconnected as slow, as Action Cable clients are |
+| Limits NATS reconnects in a server configuration file (`[nats]`; a 0.5 `--print-config` wrote 5) | Remove the limit: the server now keeps reconnecting, and with one it exits once the attempts run out |
 
 ## Deploying
 
