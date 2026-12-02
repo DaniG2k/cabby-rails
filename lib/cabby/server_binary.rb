@@ -10,8 +10,8 @@ module Cabby
   # The prebuilt Cabby server in a directory (bin/dist for bin/cabby): installed from Cabby's
   # GitHub releases when missing or of another version than the pinned one, and verified
   # against the release's SHA256SUMS first. A full version is downloaded from fixed addresses;
-  # a pinned "0.5" takes the latest 0.5.x tag of the repository (git ls-remote) and is
-  # satisfied by any installed 0.5.x. No API, so no rate limit. The Ruby standard library
+  # a pinned "0.6" takes the latest 0.6.x tag of the repository (git ls-remote) and is
+  # satisfied by any installed 0.6.x. No API, so no rate limit. The Ruby standard library
   # alone: bin/cabby loads this file, not Rails.
   class ServerBinary
     class Error < StandardError; end

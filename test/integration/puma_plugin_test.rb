@@ -171,7 +171,7 @@ class PumaPluginTest < ActiveSupport::TestCase
 
     refute alive?(server)
     assert_nil health(port), "the server's port is closed"
-    assert_includes puma_log, "Starting Cabby 0.5"
+    assert_includes puma_log, "Starting Cabby #{CabbyServer.version}"
   end
 
   private

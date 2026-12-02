@@ -23,7 +23,7 @@ class ServerBinaryTest < Minitest::Test
   end
 
   def test_the_version_this_release_was_tested_with
-    assert_equal "0.5.11", Cabby::Rails::SERVER_VERSION
+    assert_equal "0.6.0", Cabby::Rails::SERVER_VERSION
   end
 
   def test_installs_the_pinned_version_for_the_platform
@@ -66,6 +66,23 @@ class ServerBinaryTest < Minitest::Test
     path = binary("0.5").path
 
     assert_equal "cabby 0.5.10 (fake)\n", IO.popen([path, "--version"], &:read)
+  end
+
+  def test_a_partial_version_takes_its_minor_releases_only
+    serve %w[0.5.11 0.6.0 0.6.1 0.6.2-rc.1 0.60.0 0.7.0]
+
+    path = binary("0.6").path
+
+    assert_equal "cabby 0.6.1 (fake)\n", IO.popen([path, "--version"], &:read)
+  end
+
+  def test_an_installed_release_of_another_minor_version_is_replaced
+    serve %w[0.5.11 0.6.0]
+    binary("0.5").path
+
+    path = binary("0.6").path
+
+    assert_equal "cabby 0.6.0 (fake)\n", IO.popen([path, "--version"], &:read)
   end
 
   def test_a_partial_version_is_satisfied_by_an_installed_patch_release

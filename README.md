@@ -48,7 +48,7 @@ In development, `cabby:setup` sets the server up the way the app runs:
 |---|---|---|
 | `bin` | a `cabby:` line in `Procfile.dev`, `bin/cabby` | `bin/dev`; `foreman start -f Procfile.dev` when `bin/dev` does not run `Procfile.dev` (the generator says which) |
 | `puma` | `plugin :cabby` in `config/puma.rb`, `bin/cabby` | `CABBY_IN_PUMA=1 bin/rails server` |
-| `docker` | nothing: prints a Docker Compose snippet (`ghcr.io/danig2k/cabby:0.5.11`) | `docker compose up` |
+| `docker` | nothing: prints a Docker Compose snippet (`ghcr.io/danig2k/cabby:0.6.0`) | `docker compose up` |
 | `skip` | nothing: prints the command | `cabby ...` |
 
 Without the option it takes `bin` when the app has a `Procfile.dev`, else `puma` when it has a
@@ -62,10 +62,10 @@ bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broad
 because `bin/dev` gives each process a `PORT`, which the server reads.
 
 **`bin/cabby`** runs the server with every argument it gets. Its first run downloads the server
-release this gem was tested with (0.5.11) into `bin/dist/` (git-ignored), checked against the
+release this gem was tested with (0.6.0) into `bin/dist/` (git-ignored), checked against the
 release's `SHA256SUMS`; later runs start offline. To pin another version, edit the line in
-`bin/cabby`: `"0.5.11"`, or `"0.5"` for the latest 0.5.x. A full version is downloaded from
-the release's files on GitHub, with no API call and so no rate limit; `"0.5"` lists the
+`bin/cabby`: `"0.6.0"`, or `"0.6"` for the latest 0.6.x. A full version is downloaded from
+the release's files on GitHub, with no API call and so no rate limit; `"0.6"` lists the
 repository's tags with `git ls-remote`. `CABBY_RELEASES_URL` replaces the repository address
 with a mirror that serves the same `releases/download/v<version>/<file>` paths. Prebuilt servers
 exist for Linux (x86_64, arm64, glibc) and macOS on Apple silicon; elsewhere, [install the

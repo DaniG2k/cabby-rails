@@ -55,8 +55,8 @@ Runs the server with every argument it gets. The first run downloads the server 
 gem was tested with (`Cabby::Rails::SERVER_VERSION`) into `bin/dist/`, checked against the
 release's `SHA256SUMS`; later runs start offline.
 
-- Another version: edit the `version = ...` line in `bin/cabby`: a full version (`"0.5.11"`), or
-  `"0.5"` for the latest 0.5.x (listed with `git ls-remote`).
+- Another version: edit the `version = ...` line in `bin/cabby`: a full version (`"0.6.0"`), or
+  `"0.6"` for the latest 0.6.x (listed with `git ls-remote`).
 - `CABBY_RELEASES_URL`: a mirror serving the same `releases/download/v<version>/<file>` paths.
 - Prebuilt servers: Linux x86_64 and arm64 (glibc), macOS on Apple silicon. Elsewhere it stops
   with a message pointing at <https://docs.cabbyhq.com/install>; run `cabby` instead.
