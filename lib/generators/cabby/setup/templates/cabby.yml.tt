@@ -5,7 +5,15 @@ default: &default
   # The secret the app shares with the server (cabby --secret). It never goes in this file:
   # it comes from CABBY_SECRET or from the credentials (bin/rails credentials:edit, then
   # cabby: { secret: ... }).
-  secret: <%= ENV.fetch("CABBY_SECRET") { Rails.application.credentials.dig(:cabby, :secret) } %>
+  secret: <%%= ENV.fetch("CABBY_SECRET") { Rails.application.credentials.dig(:cabby, :secret) } %>
+<% if turbo_loaded? -%>
+
+  # The key Turbo Streams names are signed with, apart from the secret (cabby
+  # --turbo_streams_secret): with the secret's, a page's Turbo Streams name would also subscribe
+  # through $pubsub, with presence on its stream. From CABBY_TURBO_STREAMS_SECRET or the
+  # credentials (cabby: { turbo_streams_secret: ... }), the same value as the server's.
+  turbo_streams_secret: <%%= ENV.fetch("CABBY_TURBO_STREAMS_SECRET") { Rails.application.credentials.dig(:cabby, :turbo_streams_secret) } %>
+<% end -%>
 
   # How the app sends broadcasts to the server: http, postgres, redisx, redis or nats.
   # broadcast_adapter: http

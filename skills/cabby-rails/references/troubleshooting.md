@@ -70,7 +70,8 @@ DBG subscription failed ... error="verification failed"
 
 The name was signed with another key than the server's. For a signed stream: the app's
 `streams_secret` / `secret` and the server's `--streams_secret` / `--secret` differ. For Turbo
-with `--turbo_streams`: see the key table in [frontend.md](frontend.md).
+with `--turbo_streams`: the app and the server see different `CABBY_TURBO_STREAMS_SECRET` values
+(or only one of them has it), or see the key table in [frontend.md](frontend.md).
 
 ### No confirmation and no rejection
 
@@ -185,3 +186,4 @@ broadcasts are not affected.
 | `bin/cabby` | `bin/cabby: there is no prebuilt Cabby server for ...` | Install the server another way and run `cabby` |
 | `bin/cabby` | `bin/cabby: could not download ...` | The first run needs the network (or the mirror in `CABBY_RELEASES_URL`) |
 | Server | `ERR failed to connect to Redis` | The command lacks `--broadcast_adapter=http`, so the server also reads Redis |
+| Server | `WRN Turbo Streams signed names are also accepted by $pubsub ...` | Turbo Streams names are signed with the secret: give Turbo a key of its own ([frontend.md](frontend.md)) |

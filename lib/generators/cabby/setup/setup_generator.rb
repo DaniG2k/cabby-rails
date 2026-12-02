@@ -22,6 +22,8 @@ module Cabby
       PUMA_START = "CABBY_IN_PUMA=1 bin/rails server".freeze
       GITIGNORE = "/bin/dist/\n".freeze
       OWN_GITIGNORE = %r{^/?bin/dist/?$}
+      # The variables the app (config/cabby.yml) and the server read the same keys from, by setting.
+      KEYS = { secret: "CABBY_SECRET", turbo_streams_secret: "CABBY_TURBO_STREAMS_SECRET" }.freeze
       # A Procfile process that runs the server.
       PROCFILE_SERVER = /^[\w-]+:.*\bcabby\b/
       PUMA_PLUGIN = /^\s*plugin\s+:cabby\b/
@@ -34,7 +36,7 @@ module Cabby
                                        "Default: from the app's Procfile.dev or config/puma.rb, asked on a terminal"
 
       def create_config
-        copy_file "cabby.yml", "config/cabby.yml", skip: true
+        template "cabby.yml.tt", "config/cabby.yml", skip: true
       end
 
       def use_the_cabby_adapter
@@ -86,9 +88,7 @@ module Cabby
         say <<~TEXT
           Next:
 
-            1. Give the app and the server the same secret, for example:
-                 export CABBY_SECRET=$(bin/rails secret)
-               (or put it in the credentials as cabby: { secret: ... }; config/cabby.yml reads either).
+            1. #{keys_instructions.gsub("\n", "\n     ")}
 
             2. #{start_instructions.gsub("\n", "\n     ")}
 
@@ -118,6 +118,18 @@ module Cabby
       end
 
       def interactive? = $stdin.tty? && $stdout.tty?
+
+      # The secret, and with Turbo a key of its own for Turbo Streams names: with the secret's, a
+      # Turbo Streams name would also be a $pubsub signed name, and the server warns at startup.
+      def shared_keys = turbo_loaded? ? KEYS : KEYS.slice(:secret)
+
+      def keys_instructions
+        exports = shared_keys.values.map { |variable| "  export #{variable}=$(bin/rails secret)" }
+        keys = shared_keys.keys.map { |key| "#{key}: ..." }.join(", ")
+        what, pronoun = shared_keys.one? ? %w[secret it] : %w[keys them]
+        ["Give the app and the server the same #{what}, for example:", *exports,
+         "(or put #{pronoun} in the credentials as cabby: { #{keys} };", "config/cabby.yml reads either)."].join("\n")
+      end
 
       def client_suggestion
         return "The browser client @cabby/web in a module of the app" unless turbo_loaded?
@@ -180,12 +192,13 @@ module Cabby
         end
       end
 
-      # The server's settings this app needs in development, by flag name.
+      # The server's settings this app needs in development, by flag name. The server confirms
+      # Turbo Stream subscriptions itself, with the key the gem gives Turbo.
       def server_settings(rpc_host)
-        settings = { rpc_host: rpc_host, secret: "$CABBY_SECRET", broadcast_adapter: "http" }
-        # The server confirms Turbo Stream subscriptions itself with the key the gem gives Turbo.
-        settings[:turbo_streams] = true if turbo_loaded?
-        settings
+        settings = { rpc_host: rpc_host, secret: "$#{KEYS[:secret]}", broadcast_adapter: "http" }
+        return settings unless turbo_loaded?
+
+        settings.merge(turbo_streams: true, turbo_streams_secret: "$#{KEYS[:turbo_streams_secret]}")
       end
 
       # On port 8080 whatever PORT says: bin/dev gives each process a PORT, and the server reads it.
@@ -208,7 +221,7 @@ module Cabby
           services:
             web: # the app, on port 3000
               environment:
-                CABBY_SECRET: $CABBY_SECRET
+          #{shared_keys.values.map { |variable| "      #{variable}: $#{variable}" }.join("\n")}
                 CABBY_BROADCAST_URL: http://cabby:8090/_broadcast
                 RAILS_DEVELOPMENT_HOSTS: web # the server calls the app as web:3000
             cabby:

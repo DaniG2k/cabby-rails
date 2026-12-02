@@ -6,11 +6,11 @@ development; in production run the Docker image `ghcr.io/danig2k/cabby:0.5.11` (
 
 | | What to set |
 |---|---|
-| Secret | The same `CABBY_SECRET` in the app and the server |
+| Secret | The same `CABBY_SECRET` in the app and the server; with Turbo, the same `CABBY_TURBO_STREAMS_SECRET` too |
 | RPC | The server's `--rpc_host` (`CABBY_RPC_HOST`): `<the app's URL>/_cabby`, reachable from the server |
 | WebSocket URL | The app's `url` setting or `CABBY_URL`: `wss://<Cabby's public host>/cable` |
 | Broadcasts | The server's `--broadcast_adapter` matching the app's `broadcast_adapter`; with HTTP, `--http_broadcast_port` keeps them off the public port, and the app's `broadcast_url` points at it |
-| Turbo | `--turbo_streams` (`CABBY_TURBO_STREAMS: true`) when the app uses Turbo |
+| Turbo | `--turbo_streams` (`CABBY_TURBO_STREAMS: true`) when the app uses Turbo, with `CABBY_TURBO_STREAMS_SECRET` |
 | Origins | `--allowed_origins` (`CABBY_ALLOWED_ORIGINS`): the hosts of the pages that connect |
 | History, presence | `--broker` when clients should catch up after a reconnect, or for presence |
 | Health check | `GET /health` on the server's port: `200` |
@@ -25,8 +25,9 @@ Outside development and test, the app refuses every RPC call when it has no secr
 service: myapp
 
 env:
-  secret:
-    - CABBY_SECRET                      # the app's containers
+  secret:                               # the app's containers
+    - CABBY_SECRET
+    - CABBY_TURBO_STREAMS_SECRET        # with Turbo
 
 accessories:
   cabby:
@@ -42,11 +43,13 @@ accessories:
         CABBY_TURBO_STREAMS: true
       secret:
         - CABBY_SECRET
+        - CABBY_TURBO_STREAMS_SECRET    # the same as the app's
 ```
 
 ```sh
 # .kamal/secrets
 CABBY_SECRET=$CABBY_SECRET
+CABBY_TURBO_STREAMS_SECRET=$CABBY_TURBO_STREAMS_SECRET
 ```
 
 ```yaml

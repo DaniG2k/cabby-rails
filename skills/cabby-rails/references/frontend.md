@@ -10,6 +10,20 @@ with (`turbo_streams_secret`, else `streams_secret`, else `secret`). Run the ser
 `--turbo_streams` (the generator adds it when Turbo is loaded) and Cabby confirms Turbo
 subscriptions itself, with no call to the app.
 
+Turbo gets a key of its own: the same `CABBY_TURBO_STREAMS_SECRET` for the app (the gem reads
+it, and `config/cabby.yml` from `cabby:setup` names it) and the server (it reads it too;
+`cabby:setup` also passes `--turbo_streams_secret=$CABBY_TURBO_STREAMS_SECRET`). With the
+secret's key a Turbo Streams name is also a `$pubsub` signed name, which gives its viewer the
+stream's presence, and the server logs at startup:
+
+```text
+WRN Turbo Streams signed names are also accepted by $pubsub (the same key verifies them), where they give presence on their stream; set --turbo_streams_secret to a key of its own
+```
+
+An app set up before cabby-rails 0.5.2 has no such key and keeps working; to switch, give the app
+and the server the same new `CABBY_TURBO_STREAMS_SECRET` where they get `CABBY_SECRET`. Pages
+rendered before the switch subscribe again once reloaded.
+
 | The app | Then |
 |---|---|
 | Sets `config.turbo.signed_stream_verifier_key` itself | The gem keeps it: give the server that key with `--turbo_streams_secret`, or run it without `--turbo_streams` |

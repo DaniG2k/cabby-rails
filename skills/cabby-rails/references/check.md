@@ -1,7 +1,8 @@
 # Check that it works (development)
 
-Run from the app's root, in one shell, with the secret exported there: the app, the server and
-`bin/rails runner` must all see the same `CABBY_SECRET`.
+Run from the app's root, in one shell, with the keys exported there: the app, the server and
+`bin/rails runner` must all see the same `CABBY_SECRET` (and, with Turbo,
+`CABBY_TURBO_STREAMS_SECRET`).
 
 ## 1. The server
 
@@ -15,6 +16,7 @@ With `plugin :cabby` (`--development=puma`), in the background, output to a file
 
 ```sh
 export CABBY_SECRET=...                                   # the app's secret
+export CABBY_TURBO_STREAMS_SECRET=...                     # with Turbo: the app's Turbo Streams key
 CABBY_IN_PUMA=1 bin/rails server > tmp/cabby-check.log 2>&1 &
 until curl -s -o /dev/null http://localhost:8080/health; do sleep 0.5; done
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/health    # 200

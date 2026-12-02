@@ -106,7 +106,7 @@ lib/action_cable/subscription_adapter/cabby.rb
 lib/cabby/server_binary.rb              # bin/cabby: installs the pinned release from its fixed download
                                         #   addresses (git ls-remote tags for "0.5"), verified (stdlib only)
 lib/puma/plugin/cabby.rb                # plugin :cabby, on lib/cabby/puma_server.rb (loaded by Puma only)
-lib/generators/cabby/setup/setup_generator.rb (+ templates/cabby.yml, templates/cable.yml, templates/bin/cabby)
+lib/generators/cabby/setup/setup_generator.rb (+ templates/cabby.yml.tt, templates/cable.yml, templates/bin/cabby)
 test/cabby, test/rails (unit and through the dummy app), test/dummy (a Rails app),
 test/generators, test/integration (a real cabby binary), test/support
 ```
@@ -310,16 +310,21 @@ the gem's would not be the one called; prepending to Turbo's module covers every
 and helper test, and Turbo loads its helpers once, so the prepend is never lost to a reload.
 Without `since` the call goes to Turbo's method with the same arguments, so the tag is the same.
 
-**Generator.** `bin/rails g cabby:setup` copies `config/cabby.yml` (secrets through
-`ENV.fetch("CABBY_SECRET") { credentials }`, never a literal; an existing file is kept), sets
+**Generator.** `bin/rails g cabby:setup` writes `config/cabby.yml` (secrets through
+`ENV.fetch("CABBY_SECRET") { credentials }`, never a literal, and with Turbo
+`turbo_streams_secret` the same way from `CABBY_TURBO_STREAMS_SECRET`; an existing file is kept), sets
 `adapter: cabby` in `config/cable.yml` for development and production line by line (comments,
 anchors and other sections kept; the replaced adapter's own settings in those two sections
 commented out under a note, since the cabby adapter reads none of them; after a `<<:` merge key
 when the section has no adapter of its own; the result is parsed and checked, and a file of another shape is left as it is with a line
 saying what to change), creates `config/cable.yml` when there is none, mounts `/_cabby` in
 `config/routes.rb` once, and prints the matching command: `cabby
---rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET`, with `--turbo_streams` when Turbo
-is loaded.
+--rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET`, with `--turbo_streams
+--turbo_streams_secret=$CABBY_TURBO_STREAMS_SECRET` when Turbo is loaded. Turbo gets a key of its
+own because with the secret's a Turbo Streams name is also a `$pubsub` signed name, which gives
+presence on its stream (Cabby 0.6 warns at startup); the Docker Compose snippet gives both
+variables to the app and the server alike, and a test checks that every setup agrees with the
+file.
 
 `bin/rails g cabby:client` writes `app/javascript/cabby.js` (the `@cabby/web` client on the URL
 the layout renders, with `refreshToken` when a layout renders a token, and `startTurboStreams`

@@ -55,11 +55,11 @@ Without the option it takes `bin` when the app has a `Procfile.dev`, else `puma`
 `config/puma.rb`, else `skip`; it asks only on a terminal. The command it writes:
 
 ```sh
-bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broadcast_adapter=http --turbo_streams --port=8080
+bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broadcast_adapter=http --turbo_streams --turbo_streams_secret=$CABBY_TURBO_STREAMS_SECRET --port=8080
 ```
 
-`--turbo_streams` comes with Turbo; `--port=8080` because `bin/dev` gives each process a `PORT`,
-which the server reads.
+`--turbo_streams` and `--turbo_streams_secret` come with Turbo ([below](#turbo)); `--port=8080`
+because `bin/dev` gives each process a `PORT`, which the server reads.
 
 **`bin/cabby`** runs the server with every argument it gets. Its first run downloads the server
 release this gem was tested with (0.5.11) into `bin/dist/` (git-ignored), checked against the
@@ -88,8 +88,9 @@ export CABBY_SECRET=$(bin/rails secret)        # or the credentials, see config/
 cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET
 ```
 
-Add `--turbo_streams` when the app uses Turbo (see below). Cabby forwards the `Cookie` header to
-`connect`; list any other header it reads: `--headers=cookie,x-tenant`.
+With Turbo, add `--turbo_streams --turbo_streams_secret=$CABBY_TURBO_STREAMS_SECRET` (see
+[below](#turbo)). Cabby forwards the `Cookie` header to `connect`; list any other header it
+reads: `--headers=cookie,x-tenant`.
 
 Without a secret the endpoint answers only in development and test; outside development and
 test it refuses every call (and says so in the log).
@@ -255,7 +256,23 @@ instead ([below](#turbo-streams-on-the-browser-client)).
 With a secret configured, the gem gives Turbo the key the server's `--turbo_streams` verifies
 with (`turbo_streams_secret`, else `streams_secret`, else `secret`, as the server falls back).
 Run Cabby with `--turbo_streams` and it confirms Turbo subscriptions itself, without calling the
-app. Set `turbo_streams: false` to leave Turbo's key alone. A key the app sets itself
+app.
+
+Give Turbo a key of its own, the same `CABBY_TURBO_STREAMS_SECRET` for the app and the server.
+With the secret's key, a page's Turbo Streams name is also a `$pubsub` signed name, which lets
+its viewer join the stream's presence, and Cabby 0.6 logs at startup:
+
+```text
+WRN Turbo Streams signed names are also accepted by $pubsub (the same key verifies them), where they give presence on their stream; set --turbo_streams_secret to a key of its own
+```
+
+`cabby:setup` sets it up that way. An app set up before 0.5.2 keeps working as it is. To
+switch, give the app and the server the same new `CABBY_TURBO_STREAMS_SECRET` (`bin/rails
+secret`) where they get `CABBY_SECRET`: the gem and the server both read the variable (a key
+kept in the credentials goes in `config/cabby.yml` as `turbo_streams_secret`, as `cabby:setup`
+writes it). Pages rendered before the switch subscribe again once reloaded.
+
+Set `turbo_streams: false` to leave Turbo's key alone. A key the app sets itself
 (`config.turbo.signed_stream_verifier_key`) is kept; then give Cabby that key with
 `--turbo_streams_secret`, or run it without `--turbo_streams`: if the app sets
 `Turbo.signed_stream_verifier_key` after boot, the server's key no longer matches and Cabby
@@ -509,7 +526,7 @@ from one call to the next. Code that works is left alone.
 
 Run two processes: the app, and `cabby` next to it.
 
-- Same `CABBY_SECRET` for both.
+- Same `CABBY_SECRET` for both, and with Turbo the same `CABBY_TURBO_STREAMS_SECRET`.
 - `cabby --rpc_host=http://<app, internal address>/_cabby --secret=$CABBY_SECRET`, plus
   `--turbo_streams` with Turbo and the `--broadcast_adapter` you use.
 - `CABBY_URL=wss://<the public address of cabby>/cable` in the app, so pages point at Cabby.

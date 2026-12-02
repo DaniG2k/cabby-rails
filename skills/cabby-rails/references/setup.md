@@ -13,7 +13,7 @@ Running it again changes nothing (each file reports `identical`).
 
 | File | Change |
 |---|---|
-| `config/cabby.yml` | Created; an existing one is kept |
+| `config/cabby.yml` | Created (with Turbo, `turbo_streams_secret` too); an existing one is kept |
 | `config/cable.yml` | `adapter: cabby` for development and production; the replaced adapter's settings commented out under a note; `test` left alone. Created when missing (`test: adapter: test`) |
 | `config/routes.rb` | `mount Cabby::Rails::RPC => "/_cabby"` |
 | `config/importmap.rb` | `pin "@cabby/web", to: "cabby-web.min.js"`. Without import maps it prints the `npm install` command instead ([frontend.md](frontend.md)) |
@@ -21,7 +21,7 @@ Running it again changes nothing (each file reports `identical`).
 | `Procfile.dev` | With `bin`: a `cabby:` line (the file is created with `web: bin/rails server` when missing) |
 | `config/puma.rb` | With `puma`: the plugin block below, before Solid Queue's plugin |
 
-It ends with what is left to do: the secret, and how to start the server. It then points to
+It ends with what is left to do: the keys, and how to start the server. It then points to
 `bin/rails g cabby:client`, which sets up the browser client and runs `turbo_stream_from` on it
 ([frontend.md](frontend.md)).
 
@@ -37,10 +37,11 @@ It ends with what is left to do: the secret, and how to start the server. It the
 On a terminal it asks; without one (a script, an agent's shell) it takes the default. Pass the
 option to choose.
 
-The command it writes, with `--turbo_streams` only when Turbo is loaded:
+The command it writes, with `--turbo_streams` and `--turbo_streams_secret` only when Turbo is
+loaded:
 
 ```sh
-bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broadcast_adapter=http --turbo_streams --port=8080
+bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broadcast_adapter=http --turbo_streams --turbo_streams_secret=$CABBY_TURBO_STREAMS_SECRET --port=8080
 ```
 
 - `--port=8080`: the server also reads `PORT`, which `bin/dev` sets for each process.
@@ -70,7 +71,7 @@ What `--development=puma` adds to `config/puma.rb`:
 # Run the Cabby server with Puma in development: CABBY_IN_PUMA=1 bin/rails server
 if ENV["CABBY_IN_PUMA"]
   plugin :cabby
-  cabby_command "bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broadcast_adapter=http --turbo_streams --port=8080"
+  cabby_command "bin/cabby --rpc_host=http://localhost:3000/_cabby --secret=$CABBY_SECRET --broadcast_adapter=http --turbo_streams --turbo_streams_secret=$CABBY_TURBO_STREAMS_SECRET --port=8080"
 end
 ```
 
@@ -88,15 +89,18 @@ initializer over both. A key the gem does not know stops the boot with
 `Cabby::ConfigurationError`. Every setting, its variable and its default: the README's
 "Configuration" section.
 
-The generated file reads the secret from the environment or the credentials, never a literal:
+The generated file reads the secret, and with Turbo the key for Turbo Streams names, from the
+environment or the credentials, never a literal:
 
 ```yaml
 default: &default
   secret: <%= ENV.fetch("CABBY_SECRET") { Rails.application.credentials.dig(:cabby, :secret) } %>
+  turbo_streams_secret: <%= ENV.fetch("CABBY_TURBO_STREAMS_SECRET") { Rails.application.credentials.dig(:cabby, :turbo_streams_secret) } %>
 ```
 
 ```sh
-export CABBY_SECRET=$(bin/rails secret)    # once; the same value for the app and the server
+export CABBY_SECRET=$(bin/rails secret)                  # once; the same value for the app and the server
+export CABBY_TURBO_STREAMS_SECRET=$(bin/rails secret)    # with Turbo; another value, shared the same way
 ```
 
 `bin/rails secret` prints a new value each time: generate it once and give that value to every

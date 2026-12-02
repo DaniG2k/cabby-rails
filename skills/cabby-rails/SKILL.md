@@ -31,8 +31,8 @@ channels: Cabby calls the app over HTTP (`POST /_cabby/connect`, `/_cabby/comman
 - A connection or channel instance lasts one call. A value a later call needs goes in
   `state_attr_accessor`, not in an instance variable.
 - Broadcast what the clients should receive: stream callbacks and custom coders do not run.
-- The app and the server get the same secret (`CABBY_SECRET`). It never goes in
-  `config/cabby.yml` itself.
+- The app and the server get the same secret (`CABBY_SECRET`) and, with Turbo, the same key for
+  Turbo Streams names (`CABBY_TURBO_STREAMS_SECRET`). Neither goes in `config/cabby.yml` itself.
 - Server settings are flags on the `cabby` command (or their `CABBY_*` variables);
   `bin/cabby --help` lists them all. App settings are in `config/cabby.yml`.
 - After a change, run the check in [references/check.md](references/check.md).
