@@ -74,6 +74,20 @@ class BroadcastHttpTest < ActiveSupport::TestCase
     assert_equal 401, error.status
   end
 
+  # Cabby 0.6 closes keep-alive connections idle for --idle_timeout (620 s by default).
+  test "a kept-alive connection the server closed while idle is replaced" do
+    skip "needs Cabby 0.6 or later" if Gem::Version.new(CabbyServer.version) < Gem::Version.new("0.6.0")
+    secret = SecureRandom.hex(16)
+    start(secret: secret, flags: ["--secret=#{secret}", "--idle_timeout=1"])
+    client = subscribed_client(user_id: 1)
+
+    Cabby.broadcast("chat_lobby", { text: "before" })
+    sleep 1.5
+    Cabby.broadcast("chat_lobby", { text: "after" })
+
+    assert_equal(%w[before after], Array.new(2) { client.receive&.dig("message", "text") })
+  end
+
   test "unsecured broadcasts on a port of their own" do
     start(secret: nil, separate_broadcast_port: true)
     client = subscribed_client(user_id: 1)
