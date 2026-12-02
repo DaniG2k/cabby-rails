@@ -96,10 +96,11 @@ module Cabby
     end
 
     # The keys the server verifies signed stream names with: --streams_secret, else the
-    # application secret; Turbo's: --turbo_streams_secret, else that same key.
-    def streams_key = streams_secret || secret
+    # application secret; Turbo's: --turbo_streams_secret, else that same key. "none" turns a
+    # key off, with no fallback, as on the server.
+    def streams_key = explicit_or_derived(:streams_secret) { |secret| secret }
 
-    def turbo_streams_key = turbo_streams_secret || streams_key
+    def turbo_streams_key = explicit_or(:turbo_streams_secret) { streams_key }
 
     private
 
@@ -111,12 +112,16 @@ module Cabby
       end
     end
 
-    def explicit_or_derived(explicit)
+    # The explicit setting; nil when it is "none"; else what the block gives.
+    def explicit_or(explicit)
       return setting(explicit) if setting(explicit)
       return if raw(explicit).to_s.strip == NONE
 
-      yield secret if secret
+      yield
     end
+
+    # The explicit setting, else one derived from the application secret.
+    def explicit_or_derived(explicit) = explicit_or(explicit) { yield secret if secret }
 
     def setting(name)
       _, default, kind = SETTINGS.fetch(name)

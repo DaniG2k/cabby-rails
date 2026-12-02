@@ -45,6 +45,12 @@ class SignedStreamsTest < ActiveSupport::TestCase
     end
   end
 
+  test "streams_secret: none turns signing off, whatever the application secret" do
+    with_cabby_config(secret: "app", streams_secret: "none") do
+      assert_raises(Cabby::ConfigurationError) { Cabby.sign_stream("room") }
+    end
+  end
+
   test "the view helper" do
     with_cabby_config(secret: "s3cret") do
       html = ActionController::Base.render(inline: "<%= cabby_signed_stream_name('room-9') %>")

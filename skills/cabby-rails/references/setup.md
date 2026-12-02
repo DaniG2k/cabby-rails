@@ -103,7 +103,8 @@ export CABBY_SECRET=$(bin/rails secret)    # once; the same value for the app an
 process (the app, `bin/rails runner`, the server). From the one secret the gem and the server
 derive the RPC bearer (`http_rpc_secret`), the broadcast key (`broadcast_key`), the key for
 signed stream names (`streams_secret`) and the key for tokens (`jwt_secret`); set those only to
-give them values of their own. The value `none` counts as unset.
+give them values of their own. `secret: none` counts as unset; `none` for one of the others
+turns that key off, with no fallback to the secret.
 
 Without a secret the `/_cabby` endpoint answers only in development and test; elsewhere it
 refuses every call and logs why ([troubleshooting.md](troubleshooting.md)).

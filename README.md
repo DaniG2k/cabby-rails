@@ -127,7 +127,9 @@ variable, so does the gem, with the server's default.
 | `jwt_ttl` | `CABBY_JWT_TTL` | `3600` (seconds a token is valid) |
 | `rpc_max_body_size` | `CABBY_RPC_MAX_BODY_SIZE` | 16 MiB |
 
-A secret set to `none` counts as unset, as on the server.
+As on the server, `secret: none` counts as unset, and `none` for another secret or key turns
+it off with no fallback to `secret`: with `turbo_streams_secret: none` the gem gives Turbo no
+key, and Cabby (0.6 and later, with `--turbo_streams`) rejects every Turbo Streams name.
 
 ## Broadcasting
 

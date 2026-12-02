@@ -127,6 +127,26 @@ class ConfigFileTest < Minitest::Test
     assert_equal "turbo", turbo.turbo_streams_key
   end
 
+  # As on the server: "none" turns a key off, with no fallback to the next one.
+  def test_a_stream_key_of_none_is_off
+    streams_off = Cabby::Config.new("CABBY_SECRET" => "app", "CABBY_STREAMS_SECRET" => "none")
+
+    assert_nil streams_off.streams_key
+    assert_nil streams_off.turbo_streams_key, "nothing left for Turbo to fall back to"
+    turbo_off = Cabby::Config.new("CABBY_SECRET" => "app", "CABBY_TURBO_STREAMS_SECRET" => "none")
+
+    assert_equal "app", turbo_off.streams_key
+    assert_nil turbo_off.turbo_streams_key
+    own_turbo_key = Cabby::Config.new("CABBY_SECRET" => "app", "CABBY_STREAMS_SECRET" => "none",
+                                      "CABBY_TURBO_STREAMS_SECRET" => "turbo")
+
+    assert_equal "turbo", own_turbo_key.turbo_streams_key
+    assigned = Cabby::Config.new("CABBY_SECRET" => "app")
+    assigned.turbo_streams_secret = "none"
+
+    assert_nil assigned.turbo_streams_key
+  end
+
   def test_the_dummy_app_loaded_its_file_at_boot
     assert_equal "dummy-turbo-key", BOOT_CABBY_CONFIG.turbo_streams_secret
   end

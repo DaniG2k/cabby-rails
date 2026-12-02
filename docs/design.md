@@ -61,8 +61,9 @@ Cabby started with `--rpc_host=http://app.example/_cabby` calls:
 A signed stream name is `Base64(JSON(name)) + "--" + hex(HMAC-SHA256(key, Base64 part))`, the
 format of `ActiveSupport::MessageVerifier` with SHA256 and JSON.
 
-The value `none` turns a secret off, on the server and in the gem (`CABBY_HTTP_RPC_SECRET=none`
-with a secret set: no bearer is sent or expected).
+The value `none` turns a secret off, on the server and in the gem, with no fallback to the
+application secret (`CABBY_HTTP_RPC_SECRET=none` with a secret set: no bearer is sent or
+expected). The same holds for the stream keys, `streams_secret` and `turbo_streams_secret`.
 
 The endpoint compares the bearer with `ActiveSupport::SecurityUtils.secure_compare`. With a
 secret configured, a missing or wrong bearer is `401`. With no secret at all it answers only
@@ -277,9 +278,10 @@ the variables are the server's where the server has one (`CABBY_STREAMS_SECRET`,
 own streams controller: an identifier `{"channel": "$pubsub", "signed_stream_name": s}` is
 confirmed by the server alone, with no RPC call, when `s` verifies; `{"stream_name": n}` only
 with `--public_streams`. The key is `--streams_secret`, else the application secret; with
-neither, signed streams are rejected. A signed name is `Base64(JSON(name)) + "--" +
-hex(HMAC-SHA256(key, Base64 part))`, and it must decode to a JSON string. `Cabby.sign_stream`
-uses `streams_secret`, else `secret`, and raises `ConfigurationError` without either;
+neither, or with `--streams_secret=none`, signed streams are rejected. A signed name is
+`Base64(JSON(name)) + "--" + hex(HMAC-SHA256(key, Base64 part))`, and it must decode to a JSON
+string. `Cabby.sign_stream` uses `streams_secret`, else `secret`, and raises
+`ConfigurationError` without either (or with `streams_secret: none`);
 `Cabby.verify_stream` returns the name or nil; `cabby_signed_stream_name` is the view helper.
 The output equals `ActiveSupport::MessageVerifier.new(key, digest: "SHA256", serializer:
 JSON).generate(name)`.
@@ -288,8 +290,10 @@ JSON).generate(name)`.
 `Turbo::StreamsChannel`, which verifies the name with Turbo's key and streams from it; broadcasts
 go through the adapter. With `--turbo_streams`, the server routes `Turbo::StreamsChannel` to its
 own controller, verifying with `--turbo_streams_secret`, else the streams key (`--streams_secret`,
-else the application secret); the route exists only when that key is not empty. The gem matches
-that order (`turbo_streams_secret`, `streams_secret`, `secret`) and sets it as
+else the application secret); the route exists only when one of them gives a key.
+`--turbo_streams_secret=none` keeps the route without a key, so every name is rejected (Cabby
+0.6; no fallback to the streams key). The gem matches that order (`turbo_streams_secret`,
+`streams_secret`, `secret`, a `none` ending it with no key) and sets it as
 `config.turbo.signed_stream_verifier_key` in an `after_initialize` registered when the gem
 loads, which runs before Turbo's own `after_initialize` reads that option. It leaves a key the
 app set in `config.turbo` alone, and does nothing with `turbo_streams: false` or without Turbo.

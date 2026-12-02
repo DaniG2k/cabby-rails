@@ -59,6 +59,15 @@ class WiringTest < ActiveSupport::TestCase
     assert_nil none.signed_stream_verifier_key
   end
 
+  test "turbo_streams_secret: none gives Turbo no key, not the secret" do
+    turbo = ActiveSupport::OrderedOptions.new
+    Cabby::Rails::Wiring.turbo_verifier_key(turbo,
+                                            Cabby::Config.new("CABBY_SECRET" => "app",
+                                                              "CABBY_TURBO_STREAMS_SECRET" => "none"))
+
+    assert_nil turbo.signed_stream_verifier_key
+  end
+
   test "the dummy app booted with Turbo on the key from its config/cabby.yml" do
     assert_equal "dummy-turbo-key", Turbo.signed_stream_verifier_key
   end
